@@ -43,6 +43,7 @@ jobs:
                     - ubuntu-latest # x86_64
                     - ubuntu-24.04-arm # aarch64
                     - windows-latest # AMD64 and x86
+                    - windows-11-arm # ARM64
                     - macos-latest # universal2
 
         steps:
