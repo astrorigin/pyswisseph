@@ -1,0 +1,73 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "setuptools-scm>=8"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "pyswisseph"
+# The version is derived from the latest git tag (see [tool.setuptools_scm]).
+# Tags get the version of the swisseph library (X.XX.XX) and a increment as
+# suffix (.X), plus an eventual pre-release development tag (.devX).
+#
+# Note about Github Actions:
+# Each push tagged with vX.XX.XX.X triggers a stable release on PyPI.
+# Each push tagged with vX.XX.XX.X.devX triggers a pre-release on PyPI.
+# Do not forget to: modify file pyswisseph.c (PYSWISSEPH_VERSION).
+dynamic = ["version"]
+description = "Python extension to the Swiss Ephemeris"
+readme = "README.rst"
+requires-python = ">=3.10"
+authors = [{ name = "Stanislas Marquis", email = "stan@astrorigin.com" }]
+keywords = ["Astrology", "Ephemeris", "Swisseph"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Religion",
+    "License :: OSI Approved :: GNU Affero General Public License v3",
+    "Programming Language :: C",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Topic :: Religion",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.urls]
+Homepage = "https://astrorigin.com/pyswisseph"
+Download = "https://pypi.org/project/pyswisseph"
+
+# The module is built by CMakeLists.txt, as a stable ABI (abi3) extension:
+# one wheel per platform works on Python 3.10 and all later versions.
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.version = ">=3.26"
+wheel.packages = []
+wheel.py-api = "cp310"
+
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.setuptools_scm"
+
+[tool.setuptools_scm]
+# Last resort version tagging, for sources that have neither git history
+# nor the metadata of a source distribution. A tarball downloaded straight from github would have this.
+fallback_version = "0.0.0"
+
+[tool.scikit-build.cmake.define]
+PYSWE_BUNDLED_LIBS = { env = "PYSWE_BUNDLED_LIBS", default = "OFF" }
+
+[tool.cibuildwheel]
+# Free-threaded CPython builds (cp314t, ...) are skipped: the extension
+# does not declare free-threading support.
+skip = "cp3??t-*"
+# Always build wheels with the bundled libswe and sqlite3, instead of whatever
+# is detected in the build image (see PYSWE_BUNDLED_LIBS in CMakeLists.txt).
+environment = { PYSWE_BUNDLED_LIBS = "1" }
+# The unit tests need ephemeris files, so each wheel only gets a smoke test:
+# a calculation through the built-in Moshier ephemeris (libswe), and creating
+# a database through the contrib submodule (sqlite3).
+test-command = [
+    '''python -c "import swisseph as swe; assert swe.julday(2007, 3, 3) == 2454163.0; print(swe.version, swe.calc_ut(2454163.0, swe.SUN, swe.FLG_MOSEPH))"''',
+    '''python -c "import os, tempfile, swisseph as swe; swe.contrib.db_connect(os.path.join(tempfile.mkdtemp(), 'test.db')); swe.contrib.db_close(); print('contrib database ok')"''',
+]
+
+[tool.cibuildwheel.macos]
+archs = ["universal2"]

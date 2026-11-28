@@ -56,8 +56,8 @@ For more information, see file ``libswe/LICENSE``.
 Test Suite
 ==========
 
-For now, the tests can be run with the standard ``python3 setup.py test``
-command. For them to pass successfully, you need a basic set of ephemerides
+For now, the tests can be run against the installed module with the standard
+``python3 -m unittest discover -s tests`` command. For them to pass successfully, you need a basic set of ephemerides
 files installed somewhere on your system:
 
 - ``seas_18.se1``
@@ -72,7 +72,7 @@ environment variable ``SE_EPHE_PATH``.
 
 For example, on a system with the ``env`` command, you can do::
 
-    env SE_EPHE_PATH="/usr/share/sweph/ephe" python3 setup.py test
+    env SE_EPHE_PATH="/usr/share/sweph/ephe" python3 -m unittest discover -s tests
 
 Credits
 =======
