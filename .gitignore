@@ -39,3 +39,5 @@ debian/python3-swisseph
 debian/python3-swisseph-doc
 debian/tmp
 debian/.debhelper
+
+.DS_Store

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+# Project metadata and the extension definition live in setup.py.
+
+[tool.cibuildwheel]
+# Free-threaded CPython builds (cp314t, ...) are skipped: the extension
+# does not declare free-threading support.
+skip = "cp3??t-*"
+# Always build wheels with the bundled libswe and sqlite3, instead of whatever
+# setup.py detects in the build image (see PYSWE_BUNDLED_LIBS in setup.py).
+environment = { PYSWE_BUNDLED_LIBS = "1" }
+# The unit tests need ephemeris files, so each wheel only gets a smoke test:
+# a calculation through the built-in Moshier ephemeris (libswe), and creating
+# a database through the contrib submodule (sqlite3).
+test-command = [
+    '''python -c "import swisseph as swe; assert swe.julday(2007, 3, 3) == 2454163.0; print(swe.version, swe.calc_ut(2454163.0, swe.SUN, swe.FLG_MOSEPH))"''',
+    '''python -c "import os, tempfile, swisseph as swe; swe.contrib.db_connect(os.path.join(tempfile.mkdtemp(), 'test.db')); swe.contrib.db_close(); print('contrib database ok')"''',
+]
+
+[tool.cibuildwheel.macos]
+archs = ["universal2"]

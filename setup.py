@@ -86,6 +86,12 @@ use_swephelp = True
 # This is relevant only for the contrib submodule.
 sqlite3_detection = True
 
+# Set environment variable PYSWE_BUNDLED_LIBS=1 to skip both detections and
+# always build with the bundled libswe and sqlite3 (used for building wheels).
+if os.environ.get('PYSWE_BUNDLED_LIBS', '0') not in ('', '0'):
+    swe_detection = False
+    sqlite3_detection = False
+
 # Compile flags
 cflags = []
 if sys.platform in ['win32', 'win_amd64']: # Windows
@@ -137,6 +143,14 @@ if has_pkgconfig and swe_detection:
             ['pkg-config', '--libs-only-l', 'swe'],
             stderr=subprocess.STDOUT).decode().strip().split(' ')
         swe_libs = [x[2:] for x in out if x != '']
+        out = subprocess.check_output(
+            ['pkg-config', '--libs-only-L', 'swe'],
+            stderr=subprocess.STDOUT).decode().strip().split(' ')
+        swe_libdirs = [x[2:] for x in out if x != '']
+        out = subprocess.check_output(
+            ['pkg-config', '--libs-only-other', 'swe'],
+            stderr=subprocess.STDOUT).decode().strip().split(' ')
+        swe_ldflags = [x for x in out if x != '']
         swe_sources = []
         swe_depends = []
         swe_defines = [('PYSWE_DEFAULT_EPHE_PATH',
@@ -174,6 +188,8 @@ if not libswe_found: # using internal libswe
         'libswe/swephexp.h',
         'libswe/swephlib.h']
     swe_libs = []
+    swe_libdirs = []
+    swe_ldflags = []
     swe_defines = []
 
 # Find sqlite3
@@ -189,6 +205,14 @@ if has_pkgconfig and use_swephelp and sqlite3_detection:
             ['pkg-config', '--libs-only-l', 'sqlite3'],
             stderr=subprocess.STDOUT).decode().strip().split(' ')
         sqlite3_libs = [x[2:] for x in out if x != '']
+        out = subprocess.check_output(
+            ['pkg-config', '--libs-only-L', 'sqlite3'],
+            stderr=subprocess.STDOUT).decode().strip().split(' ')
+        sqlite3_libdirs = [x[2:] for x in out if x != '']
+        out = subprocess.check_output(
+            ['pkg-config', '--libs-only-other', 'sqlite3'],
+            stderr=subprocess.STDOUT).decode().strip().split(' ')
+        sqlite3_ldflags = [x for x in out if x != '']
         sqlite3_defines = []
         sqlite3_sources = []
         sqlite3_depends = []
@@ -213,12 +237,16 @@ if use_swephelp and not sqlite3_found: # using internal sqlite3
         ('SQLITE_OMIT_DEPRECATED', 1),
         ('SQLITE_OMIT_SHARED_CACHE', 1),
         ('SQLITE_SECURE_DELETE', 1),
-        ('SQLITE_THREADSAFE', 1)
+        ('SQLITE_THREADSAFE', 1),
+        # swephelp opens its databases with "file:" URIs
+        ('SQLITE_USE_URI', 1)
     ]
     sqlite3_includes = ['swephelp/sqlite3']
     sqlite3_sources = ['swephelp/sqlite3/sqlite3.c']
     sqlite3_depends = ['swephelp/sqlite3/sqlite3.h']
     sqlite3_libs = []
+    sqlite3_libdirs = []
+    sqlite3_ldflags = []
 
 # Defines
 defines = swe_defines
@@ -252,6 +280,16 @@ libraries = swe_libs
 if use_swephelp:
     libraries += sqlite3_libs
 
+# Library paths
+library_dirs = swe_libdirs
+if use_swephelp:
+    library_dirs += sqlite3_libdirs
+
+# Other link flags given by pkg-config (rpath, etc)
+ldflags += swe_ldflags
+if use_swephelp:
+    ldflags += sqlite3_ldflags
+
 # Pyswisseph extension
 swemodule = Extension(
     'swisseph',
@@ -261,6 +299,7 @@ swemodule = Extension(
     extra_link_args = ldflags,
     include_dirs = includes,
     libraries = libraries,
+    library_dirs = library_dirs,
     sources = sources
     )
 
