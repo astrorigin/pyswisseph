@@ -22,6 +22,8 @@ jobs:
               with:
                   submodules: recursive
                   persist-credentials: false
+                  # the version is derived from the git tags
+                  fetch-depth: 0
 
             - name: Build sdist
               run: pipx run build --sdist
@@ -51,6 +53,8 @@ jobs:
               with:
                   submodules: recursive
                   persist-credentials: false
+                  # the version is derived from the git tags
+                  fetch-depth: 0
 
             # Configured in pyproject.toml, under [tool.cibuildwheel]
             - name: Build wheels
