@@ -448,7 +448,7 @@ PyDoc_STRVAR(pyswe_cs2degstr__doc__,
 static PyObject * pyswe_cs2degstr FUNCARGS_KEYWDS
 {
     int cs;
-    char ret[9];
+    char ret[16]; /* the degree sign takes 2 bytes in UTF-8 */
     static char *kwlist[] = {"cs", NULL};
     if (!PyArg_ParseTupleAndKeywords(args, kwds, "i", kwlist, &cs))
         return NULL;
