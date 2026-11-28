@@ -7,7 +7,7 @@ PYTHON = python3
 .PHONY: build clean html install sdist void
 
 build:
-	$(PYTHON) setup.py build
+	$(PYTHON) -m pip wheel --no-deps -w dist .
 
 clean:
 	rm -rf MANIFEST build dist .eggs *.egg-info *.so docs/_build/*
@@ -16,10 +16,10 @@ html:
 	cd docs && make html
 
 install:
-	$(PYTHON) setup.py install
+	$(PYTHON) -m pip install .
 
 sdist:
-	$(PYTHON) setup.py sdist --formats=gztar,xztar,zip
+	$(PYTHON) -m build --sdist
 
 void: ;
 

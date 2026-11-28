@@ -1,15 +1,57 @@
 [build-system]
-requires = ["setuptools"]
-build-backend = "setuptools.build_meta"
+requires = ["scikit-build-core>=0.10"]
+build-backend = "scikit_build_core.build"
 
-# Project metadata and the extension definition live in setup.py.
+[project]
+name = "pyswisseph"
+# The version string gets the version of the swisseph library (X.XX.XX) and
+# our increment as suffix (.X), plus an eventual pre-release tag (.devX).
+#
+# Note about Github Actions:
+# Each push tagged with vX.XX.XX.X triggers a stable release on PyPI.
+# Each push tagged with vX.XX.XX.X.devX triggers a pre-release on PyPI.
+# Do not forget to: increment the version string right here, and modify file
+# pyswisseph.c (PYSWISSEPH_VERSION).
+version = "2.10.3.2"
+description = "Python extension to the Swiss Ephemeris"
+readme = "README.rst"
+requires-python = ">=3.10"
+authors = [{ name = "Stanislas Marquis", email = "stan@astrorigin.com" }]
+keywords = ["Astrology", "Ephemeris", "Swisseph"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Religion",
+    "License :: OSI Approved :: GNU Affero General Public License v3",
+    "Programming Language :: C",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Topic :: Religion",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.urls]
+Homepage = "https://astrorigin.com/pyswisseph"
+Download = "https://pypi.org/project/pyswisseph"
+
+# The module is built by CMakeLists.txt, as a stable ABI (abi3) extension:
+# one wheel per platform works on Python 3.10 and all later versions.
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.version = ">=3.26"
+wheel.packages = []
+wheel.py-api = "cp310"
+
+[tool.scikit-build.cmake.define]
+PYSWE_BUNDLED_LIBS = { env = "PYSWE_BUNDLED_LIBS", default = "OFF" }
 
 [tool.cibuildwheel]
 # Free-threaded CPython builds (cp314t, ...) are skipped: the extension
 # does not declare free-threading support.
 skip = "cp3??t-*"
 # Always build wheels with the bundled libswe and sqlite3, instead of whatever
-# setup.py detects in the build image (see PYSWE_BUNDLED_LIBS in setup.py).
+# is detected in the build image (see PYSWE_BUNDLED_LIBS in CMakeLists.txt).
 environment = { PYSWE_BUNDLED_LIBS = "1" }
 # The unit tests need ephemeris files, so each wheel only gets a smoke test:
 # a calculation through the built-in Moshier ephemeris (libswe), and creating
