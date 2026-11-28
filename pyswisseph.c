@@ -104,7 +104,7 @@ int py_seq2d(PyObject* seq, int len, double* res, char err[128])
     }
     for (i = 0; i < len; ++i) {
         /* check there are numbers */
-        o = PySequence_ITEM(seq, i);
+        o = PySequence_GetItem(seq, i);
         if (!PyNumber_Check(o)) {
             memset(err, 0, sizeof(char) * 128);
             snprintf(err, 127, "item %d is not a number", i);
@@ -157,7 +157,7 @@ int py_obj2plstar(PyObject* body, int* pl, char** star)
         *pl = (int) PyLong_AsLong(body);
 #if PY_MAJOR_VERSION >= 3
     else if (PyUnicode_CheckExact(body)) /* unicode -> fixed star */
-        *star = (char*) PyUnicode_AsUTF8(body);
+        *star = (char*) PyUnicode_AsUTF8AndSize(body, NULL);
 #elif PY_MAJOR_VERSION < 3
     else if (PyInt_CheckExact(body)) /* int -> planet */
         *pl = (int) PyInt_AsLong(body);
@@ -3576,8 +3576,8 @@ static PyObject * pyswh_Error;
 
 /* generic object holding a pointer */
 
-#define pyswh_Object_new(tp)    ((pyswh_Object*) (tp)->tp_alloc((tp), 0))
-#define pyswh_Object_dealloc(o) Py_TYPE(o)->tp_free((PyObject*)o)
+#define pyswh_Object_new(tp)    ((pyswh_Object*) ((allocfunc) PyType_GetSlot((tp), Py_tp_alloc))((tp), 0))
+#define pyswh_Object_dealloc(o) do { PyTypeObject* tp_ = Py_TYPE(o); ((freefunc) PyType_GetSlot(tp_, Py_tp_free))((PyObject*)(o)); Py_DECREF(tp_); } while (0)
 
 typedef struct {
     PyObject_HEAD
@@ -3673,7 +3673,7 @@ static int pyswh_Object_set_string(pyswh_Object* self, PyObject* val, void* cl)
         PyErr_SetString(PyExc_TypeError, "must be a string");
         return -1;
     }
-    str = (char*) PyUnicode_AsUTF8(val);
+    str = (char*) PyUnicode_AsUTF8AndSize(val, NULL);
     if (((pyswh_string_getsetter*)cl)->set(self->p, str)) {
         PyErr_SetString(PyExc_AttributeError, swhxx_get_error(self->p));
         swhxx_clear_error(self->p);
@@ -3839,20 +3839,24 @@ static PyMethodDef pyswh_User_methods[] = {
 {NULL}
 };
 
-static PyTypeObject pyswh_User_type = {
-    PyVarObject_HEAD_INIT(NULL, 0)
-    .tp_name = "swisseph.contrib.User",
-    .tp_doc = pyswh_User__doc__,
-    .tp_basicsize = sizeof(pyswh_Object),
-    .tp_itemsize = 0,
-    .tp_flags = Py_TPFLAGS_DEFAULT|Py_TPFLAGS_BASETYPE,
-    .tp_new = pyswh_User_new,
-    .tp_init = (initproc) pyswh_User_init,
-    .tp_dealloc = (destructor) pyswh_User_dealloc,
-    /*.tp_members = pyswh_User_members,*/
-    .tp_methods = pyswh_User_methods,
-    .tp_getset = pyswh_User_getsetters,
+static PyType_Slot pyswh_User_slots[] = {
+    {Py_tp_doc, (void*) pyswh_User__doc__},
+    {Py_tp_new, pyswh_User_new},
+    {Py_tp_init, pyswh_User_init},
+    {Py_tp_dealloc, pyswh_User_dealloc},
+    {Py_tp_methods, pyswh_User_methods},
+    {Py_tp_getset, pyswh_User_getsetters},
+    {0, NULL}
 };
+
+static PyType_Spec pyswh_User_spec = {
+    .name = "swisseph.contrib.User",
+    .basicsize = sizeof(pyswh_Object),
+    .flags = Py_TPFLAGS_DEFAULT|Py_TPFLAGS_BASETYPE|Py_TPFLAGS_IMMUTABLETYPE,
+    .slots = pyswh_User_slots,
+};
+
+static PyTypeObject* pyswh_User_type = NULL;
 
 static PyObject * pyswh_User_drop FUNCARGS_SELF
 {
@@ -3870,7 +3874,7 @@ static PyObject * pyswh_User_drop FUNCARGS_SELF
 static int pyswh_User_list_cb(void* p, int argc, char** argv, char** cols)
 {
     PyObject* lst = (PyObject*) p;
-    pyswh_Object* u = pyswh_Object_new(&pyswh_User_type);
+    pyswh_Object* u = pyswh_Object_new(pyswh_User_type);
     if (!u) {
         PyErr_NoMemory();
         return 1;
@@ -3952,7 +3956,7 @@ static PyObject * pyswh_User_root FUNCARGS_SELF
         }
         return NULL;
     }
-    if (!(o = pyswh_Object_new(&pyswh_User_type))) {
+    if (!(o = pyswh_Object_new(pyswh_User_type))) {
         swhxx_db_user_dealloc(&p);
         return PyErr_NoMemory();
     }
@@ -4006,7 +4010,7 @@ static PyObject * pyswh_User_select FUNCARGS_KEYWDS
     }
     if (!p)
         return PyErr_Format(PyExc_KeyError, "no such user (%s)", name);
-    if (!(o = pyswh_Object_new(&pyswh_User_type))) {
+    if (!(o = pyswh_Object_new(pyswh_User_type))) {
         swhxx_db_user_dealloc(&p);
         return PyErr_NoMemory();
     }
@@ -4167,20 +4171,24 @@ static PyMethodDef pyswh_Data_methods[] = {
 {NULL}
 };
 
-static PyTypeObject pyswh_Data_type = {
-    PyVarObject_HEAD_INIT(NULL, 0)
-    .tp_name = "swisseph.contrib.Data",
-    .tp_doc = pyswh_Data__doc__,
-    .tp_basicsize = sizeof(pyswh_Object),
-    .tp_itemsize = 0,
-    .tp_flags = Py_TPFLAGS_DEFAULT|Py_TPFLAGS_BASETYPE,
-    .tp_new = pyswh_Data_new,
-    .tp_init = (initproc) pyswh_Data_init,
-    .tp_dealloc = (destructor) pyswh_Data_dealloc,
-    /*.tp_members = pyswh_Data_members,*/
-    .tp_methods = pyswh_Data_methods,
-    .tp_getset = pyswh_Data_getsetters,
+static PyType_Slot pyswh_Data_slots[] = {
+    {Py_tp_doc, (void*) pyswh_Data__doc__},
+    {Py_tp_new, pyswh_Data_new},
+    {Py_tp_init, pyswh_Data_init},
+    {Py_tp_dealloc, pyswh_Data_dealloc},
+    {Py_tp_methods, pyswh_Data_methods},
+    {Py_tp_getset, pyswh_Data_getsetters},
+    {0, NULL}
 };
+
+static PyType_Spec pyswh_Data_spec = {
+    .name = "swisseph.contrib.Data",
+    .basicsize = sizeof(pyswh_Object),
+    .flags = Py_TPFLAGS_DEFAULT|Py_TPFLAGS_BASETYPE|Py_TPFLAGS_IMMUTABLETYPE,
+    .slots = pyswh_Data_slots,
+};
+
+static PyTypeObject* pyswh_Data_type = NULL;
 
 static PyObject * pyswh_Data_owner FUNCARGS_SELF
 {
@@ -4205,7 +4213,7 @@ static PyObject * pyswh_Data_owner FUNCARGS_SELF
     }
     if (!p)
         Py_RETURN_NONE;
-    if (!(o = pyswh_Object_new(&pyswh_User_type))) {
+    if (!(o = pyswh_Object_new(pyswh_User_type))) {
         swhxx_db_user_dealloc(&p);
         return PyErr_NoMemory();
     }
@@ -4959,7 +4967,7 @@ static PyObject * pyswh_next_aspect_cusp FUNCARGS_KEYWDS
         plnt = (int) PyLong_AsLong(body);
 #if PY_MAJOR_VERSION >= 3
     else if (PyUnicode_CheckExact(body)) /* unicode -> fixed star */
-        star = (char*) PyUnicode_AsUTF8(body);
+        star = (char*) PyUnicode_AsUTF8AndSize(body, NULL);
 #elif PY_MAJOR_VERSION < 3
     else if (PyInt_CheckExact(body)) /* int -> planet */
         plnt = (int) PyInt_AsLong(body);
@@ -5020,7 +5028,7 @@ static PyObject * pyswh_next_aspect_cusp2 FUNCARGS_KEYWDS
         plnt = (int) PyLong_AsLong(body);
 #if PY_MAJOR_VERSION >= 3
     else if (PyUnicode_CheckExact(body)) /* unicode -> fixed star */
-        star = (char*) PyUnicode_AsUTF8(body);
+        star = (char*) PyUnicode_AsUTF8AndSize(body, NULL);
 #elif PY_MAJOR_VERSION < 3
     else if (PyInt_CheckExact(body)) /* int -> planet */
         plnt = (int) PyInt_AsLong(body);
@@ -5084,7 +5092,7 @@ static PyObject * pyswh_next_aspect_with FUNCARGS_KEYWDS
         other = (int) PyLong_AsLong(body);
 #if PY_MAJOR_VERSION >= 3
     else if (PyUnicode_CheckExact(body)) /* unicode -> fixed star */
-        star = (char*) PyUnicode_AsUTF8(body);
+        star = (char*) PyUnicode_AsUTF8AndSize(body, NULL);
 #elif PY_MAJOR_VERSION < 3
     else if (PyInt_CheckExact(body)) /* int -> planet */
         other = (int) PyInt_AsLong(body);
@@ -5135,7 +5143,7 @@ static PyObject * pyswh_next_aspect_with2 FUNCARGS_KEYWDS
         other = (int) PyLong_AsLong(body);
 #if PY_MAJOR_VERSION >= 3
     else if (PyUnicode_CheckExact(body)) /* unicode -> fixed star */
-        star = (char*) PyUnicode_AsUTF8(body);
+        star = (char*) PyUnicode_AsUTF8AndSize(body, NULL);
 #elif PY_MAJOR_VERSION < 3
     else if (PyInt_CheckExact(body)) /* int -> planet */
         other = (int) PyInt_AsLong(body);
@@ -5304,7 +5312,7 @@ static PyObject * pyswh_residential_strength FUNCARGS_KEYWDS
     for (i = 0; i < 12; ++i) { /* check sequence has 12 numbers */
         p = PySequence_GetItem(seq, i);
         if (PyFloat_CheckExact(p))
-            bh[i] = PyFloat_AS_DOUBLE(p);
+            bh[i] = PyFloat_AsDouble(p);
         else if (PyLong_CheckExact(p))
             bh[i] = PyLong_AsDouble(p);
 #if PY_MAJOR_VERSION < 3
@@ -5484,7 +5492,7 @@ static PyObject * pyswh_tzabbr_list FUNCARGS_SELF
             Py_DECREF(lst);
             return PyErr_NoMemory();
         }
-        PyList_SET_ITEM(lst, i++, tup);
+        PyList_SetItem(lst, i++, tup);
     }
     return lst;
 }
@@ -6283,15 +6291,15 @@ PyMODINIT_FUNC initswisseph(void)
 
     /* Initialize types */
 
-    if (PyType_Ready(&pyswh_User_type) < 0)
+    if (!(pyswh_User_type = (PyTypeObject*) PyType_FromSpec(&pyswh_User_spec)))
         Py_FatalError("User type not ready!");
-    Py_INCREF(&pyswh_User_type);
-    PyModule_AddObject(m2, "User", (PyObject*) &pyswh_User_type);
+    Py_INCREF(pyswh_User_type);
+    PyModule_AddObject(m2, "User", (PyObject*) pyswh_User_type);
 
-    if (PyType_Ready(&pyswh_Data_type) < 0)
+    if (!(pyswh_Data_type = (PyTypeObject*) PyType_FromSpec(&pyswh_Data_spec)))
         Py_FatalError("Data type not ready!");
-    Py_INCREF(&pyswh_Data_type);
-    PyModule_AddObject(m2, "Data", (PyObject*) &pyswh_Data_type);
+    Py_INCREF(pyswh_Data_type);
+    PyModule_AddObject(m2, "Data", (PyObject*) pyswh_Data_type);
 
     /* *** Additional constants -- not swiss ephemeris ***/
 

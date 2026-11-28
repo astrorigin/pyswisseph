@@ -37,8 +37,6 @@ Clone and build using **pip** with the following commands.
     cd pyswisseph
     pip install .
 
-The usual ``python setup.py install`` procedure works fine, too.
-
 .. _Git repository: https://github.com/astrorigin/pyswisseph
 
 Build using CMake
@@ -75,7 +73,7 @@ user-interface. You can use **cmake-gui** if you prefer, or the regular
     # with the regular cmake, it looks like this:
     #cmake -D CMAKE_BUILD_TYPE=Release -D PYSWE_USE_SWEPHELP=0 ..
     make
-    # put the resulting file 'swisseph.so' in your sys.path
+    # put the resulting file 'swisseph.abi3.so' in your sys.path
 
 CMake on Windows
 ----------------
