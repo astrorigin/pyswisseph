@@ -58,7 +58,8 @@ are identical to tropical ones in the following cases:
 Calculating the Gauquelin sector position of a planet
 =====================================================
 
-For general information on Gauquelin sectors, read chapter TODO
+For background, see
+:doc:`/sidereal_time_ascendant_mc_houses_vertex/astrological_house_systems`.
 
 There are two functions that can be used to calculate Gauquelin sectors:
 
@@ -77,7 +78,7 @@ There are six methods of computing the Gauquelin sector position of a planet:
 
    There are two ways of doing this:
 
-   - Call ``house_pos()`` with ``hsys`` = ``b'G'``, ``objcoord[0]`` =
+   - Call ``house_pos()`` with ``hsys`` = ``'G'``, ``objcoord[0]`` =
      ecliptical longitude of planet, and ``objcoord[1]`` = ecliptical
      latitude. This function returns the sector position as a value between
      1.0 and 36.9999999.
@@ -91,7 +92,7 @@ There are six methods of computing the Gauquelin sector position of a planet:
 
    There are two ways of doing this:
 
-   - Call ``house_pos()`` with ``hsys`` = ``b'G'``, ``objcoord[0]`` = ecl.
+   - Call ``house_pos()`` with ``hsys`` = ``'G'``, ``objcoord[0]`` = ecl.
      longitude of planet, and ``objcoord[1]`` = 0. This function returns the
      sector position as a value between 1.0 and 36.9999999.
    - Call ``gauquelin_sector()`` with ``method`` = 1. Again this is less

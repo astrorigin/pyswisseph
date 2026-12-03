@@ -2,6 +2,18 @@
 Ceres, Pallas, Juno, Vesta
 ==========================
 
+The November 2026 ``seas*.se1`` files use positions from JPL SB441-N16,
+computed with DE441, for Ceres, Pallas, Juno and Vesta. The positions in
+these compressed files differ from their JPL source by at most 0.016
+arcsecond as seen from the Sun and 0.03 arcsecond as seen from Earth.
+Their coverage runs from 7 March 8000 BCE to 8 August 8999 CE.
+
+Historical calculations
+-----------------------
+
+The following estimates describe the earlier asteroid files and Almanac
+comparisons.
+
 The orbital elements of the four main asteroids Ceres, Pallas, Juno, and Vesta
 are known very precisely, because these planets have been discovered almost 200
 years ago and observed very often since. On the other hand, their orbits are

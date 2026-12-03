@@ -20,9 +20,9 @@ position:
 
     These flag bits in ``flags`` can be useful:
 
-    - ``swe.FLG_TRUEPOS``
-    - ``swe.FLG_NONUT``
-    - ``swe.FLG_EQUATORIAL`` (``x2cross`` is a rectascension value, a point on
+    - ``c.SEFLG_TRUEPOS``
+    - ``c.SEFLG_NONUT``
+    - ``c.SEFLG_EQUATORIAL`` (``x2cross`` is a rectascension value, a point on
       the equator, and not on the ecliptic)
 
     The precision is 1 milliarcsecond, i.e. at the returned time the Sun

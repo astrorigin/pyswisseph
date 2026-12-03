@@ -1,34 +1,33 @@
 #!/usr/bin/env python3
+# Copyright (c) 2007-2026 Stanislas Marquis <stan@astrorigin.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later
 
 import swisseph as swe
+from swisseph import constants as c
 
-swe.set_ephe_path("...")
+flags = c.SEFLG_MOSEPH
+start = swe.julday(2000, 1, 1)
+eclipse_type = c.SE_ECL_TOTAL | c.SE_ECL_CENTRAL | c.SE_ECL_NONCENTRAL
 
-whicheph = 0 # default ephemeris
-tjd_start = 2451545 # Julian day number for Jan 1st 2000
-fltype = swe.ECL_TOTAL | swe.ECL_CENTRAL | swe.ECL_NONCENTRAL
+# Find the next total solar eclipse and the position of its maximum.
+event_flags, times, message = swe.sol_eclipse_when_glob(
+    start, flags=flags, eclipse_type=eclipse_type
+)
+maximum = times[0]
+event_flags, geopos, attributes, location_message = swe.sol_eclipse_where(
+    maximum, flags=flags
+)
 
-# find next eclipse anywhere on earth
-eclflag, tret = swe.sol_eclipse_when_glob(tjd_start, whicheph, fltype)
+# Find the contact times at that position, starting one day earlier.
+observer = (geopos[0], geopos[1], 0.0)
+event_flags, times, attributes, local_message = swe.sol_eclipse_when_loc(
+    maximum - 1, observer, flags=flags
+)
+for diagnostic in (message, location_message, local_message):
+    if diagnostic:
+        print(diagnostic)
 
-# the time of the greatest eclipse has been returned in tret[0]
-# now we can find geographical position of the eclipse maximum
-tjd_start = tret[0]
-eclflag, geopos, attr = swe.sol_eclipse_where(tjd_start, whicheph)
-
-# the position of the eclipse maximum is in geopos[0] and geopos[1]
-# now we can calculate the four contacts for this place
-# the start time is chosen a day before the maximum eclipse.
-tjd_start = tret[0] - 1;
-lon = geopos[0]
-lat = geopos[1]
-alt = 0 # 11°S 2°E south atlantic ocean, altitude is zero
-eclflag, tret, attr = swe.sol_eclipse_when_loc(tjd_start, (lon, lat, alt), whicheph)
-
-# now tret contains the following values:
-print("time of greatest eclipse", swe.revjul(tret[0]))
-print("first contact", swe.revjul(tret[1]))
-print("second contact", swe.revjul(tret[2]))
-print("third contact", swe.revjul(tret[3]))
-print("fourth contact", swe.revjul(tret[4]))
-
+for label, jd in zip(("Maximum", "First contact", "Second contact",
+                      "Third contact", "Fourth contact"), times):
+    if jd:
+        print(label, swe.revjul(jd))

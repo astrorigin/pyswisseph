@@ -2,9 +2,10 @@
 Error handling and return values
 ================================
 
-``calc()`` (as well as ``calc_ut()``, ``fixstar()``, and ``fixstar_ut()``)
-returns a 32-bit integer value. This value is >= 0, if the function call was
-successful, and if not, an exception (``Error``) is raised with a message.
+On success, :func:`swisseph.calc` and :func:`swisseph.calc_ut` return
+``(return_flags, coordinates, message)``. Fixed-star functions also
+return the resolved star name. On a fatal error, the Python API raises
+:class:`swisseph.SwissEphemerisError` with the native status and message.
 
 An exception is raised in one of the following cases:
 
@@ -30,14 +31,15 @@ to check, e.g.:
 
 .. code-block:: python
 
-    try:
-        xx, retflags = swe.calc_ut(jdut, pl, swe.FLG_JPLEPH)
-    except swe.Error as err:
-        # fatal error occurred
-        handle_error(err)
-    if not retflags & swe.FLG_JPLEPH:
-        # JPL ephemeris was not used...
-        go_on()
+    from swisseph import constants as c
+
+    return_flags, coordinates, message = swe.calc_ut(
+        jdut, pl, flags=c.SEFLG_JPLEPH
+    )
+    if message:
+        print(message)
+    if not return_flags & c.SEFLG_JPLEPH:
+        print("The requested JPL ephemeris was not used.")
 
 The returned flags are useful for debugging purposes or for understanding what
 exactly has been done by the function.
@@ -51,12 +53,9 @@ Some flags may be removed, if they are incompatible with other flags, e.g.:
 
 Some flags may be added in the following cases:
 
-- If no ephemeris flag was specified, the returned flags contain
-  ``FLG_SWIEPH``
 - With J2000 calculations or other sidereal calculations, the no-nutation flag
-  ``FLG_NONUT`` is added
+  ``SEFLG_NONUT`` is added
 - With heliocentric and barycentric calculations, the flags for "no
-  aberration" ``FLG_NOABERR`` and "no light deflection" ``FLG_NOGDEFL``
+  aberration" ``SEFLG_NOABERR`` and "no light deflection" ``SEFLG_NOGDEFL``
   are added.
 
- ..

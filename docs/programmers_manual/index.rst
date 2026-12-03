@@ -7,6 +7,7 @@ Programmer's manual
 
     installation
     steps_to_get_a_planets_position
+    migration
     ephemeris_related_functions
     planetary_positions/index
     crossings_of_planets_over_positions
@@ -23,5 +24,7 @@ Programmer's manual
     sidereal_time
     other_functions
     placalc_functions
+    python_reference
+    pydoc/index
 
 ..

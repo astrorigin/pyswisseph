@@ -36,55 +36,22 @@ And it returns a setting time of an object,
 
 .. autofunction:: swisseph.rise_trans_true_hor
 
-The second function has one additional parameter ``horhgt`` for the height of
-the local horizon at the point where the body rises or sets.
+Use the ``event`` argument to select what to search for:
 
-The variable ``rsmi`` can have the following values:
+- ``SE_CALC_RISE`` and ``SE_CALC_SET`` find rising and setting.
+- ``SE_CALC_MTRANSIT`` and ``SE_CALC_ITRANSIT`` find upper and lower
+  meridian transits.
 
-=================== =============================================================
-Constant name       Comment
-=================== =============================================================
-``CALC_RISE``
-``CALC_SET``
-``CALC_MTRANSIT``   Upper meridian transit (southern for northern geo. latitudes)
-``CALC_ITRANSIT``   Lower meridian transit (northern, below the horizon)
-=================== =============================================================
+Combine rise and set selectors with modifier flags using ``|``.
+For instance, ``SE_BIT_DISC_CENTER`` selects the center of the disc and
+``SE_BIT_NO_REFRACTION`` turns off atmospheric refraction. The two
+functions list the accepted flags and the units for pressure and
+temperature in their parameter documentation.
 
-And the following bits can be added (or'ed) to ``CALC_RISE`` or ``CALC_SET``:
-
-=========================== ===================================================================
-Constant name               Comment
-=========================== ===================================================================
-``BIT_DISC_CENTER``         For rising or setting of disc center
-``BIT_DISC_BOTTOM``         For rising or setting of lower limb of disc
-``BIT_GEOCTR_NO_ECL_LAT``   Use topocentric position of object and ignore its ecliptic latitude
-``BIT_NO_REFRACTION``       If refraction is not to be considered
-``BIT_CIVIL_TWILIGHT``      In order to calculate civil twilight
-``BIT_NAUTIC_TWILIGHT``     In order to calculate nautical twilight
-``BIT_ASTRO_TWILIGHT``      In order to calculate astronomical twilight
-``BIT_FIXED_DISC_SIZE``     Neglect the effect of distance on disc size
-``BIT_HINDU_RISING``        (``BIT_DISC_CENTER | BIT_NO_REFRACTION | BIT_GEOCTR_NO_ECL_LAT``)
-=========================== ===================================================================
-
-.. note::
-
-    ``rsmi`` = 0 will return risings according to Hindu astrology.
-
-The rising times depend on the atmospheric pressure and temperature.
-``atpress`` expects the atmospheric pressure in millibar (hectopascal);
-``attemp`` the temperature in degrees Celsius.
-
-If ``atpress`` is given the value 0, the function estimates the pressure from
-the geographical altitude given in ``geopos[2]`` and ``attemp``.
-If ``geopos[2]`` is 0, ``atpress`` will be estimated for sea level.
-
-Function return values are:
-
-- ``0`` if a rising, setting or transit event was found.
-- ``-1`` if an error occurred (usually an ephemeris problem).
-  *In Python, this raises an exception.*
-- ``-2`` if a rising or setting event was not found because the object is
-  circumpolar.
+Both functions return ``(code, time, star_name, message)``. A code of
+``0`` indicates a successful search. A code of ``-2`` indicates that
+no event was found and the time is ``None``. A fatal calculation error
+raises :class:`swisseph.SwissEphemerisError`.
 
 Sunrise in astronomy and in Hindu astrology
 ===========================================
@@ -104,11 +71,9 @@ solar disk is exactly at the horizon. In addition, the Hindu method ignores
 atmospheric refraction. Moreover, the geocentric rather than topocentric
 position is used and the small ecliptic latitude of the Sun is ignored.
 
-In order to calculate correct Hindu rising and setting times, the flags
-``BIT_NO_REFRACTION`` and ``BIT_DISC_CENTER`` must be added (or'ed) to the
-parameter ``rsmi``. From Swiss Ephemeris version 2.06 on, a flag
-``BIT_HINDU_RISING`` is supported. It includes the flags ``BIT_NO_REFRACTION``,
-``BIT_DISC_CENTER`` and ``BIT_GEOCTR_NO_ECL_LAT``.
+Combine ``SE_BIT_HINDU_RISING`` with ``SE_CALC_RISE`` or
+``SE_CALC_SET``. The modifier selects the disc center, disables refraction
+and uses the geocentric position with zero ecliptic latitude.
 
 In order to calculate the sunrise of a given date and geographic location, one
 can proceed as in the following program.

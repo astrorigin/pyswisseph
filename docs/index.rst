@@ -8,7 +8,9 @@ astrological software*
 .. image:: image001.png
     :align: center
 
-Original documentation is Copyright Astrodienst AG 1997-2021
+Swiss Ephemeris documentation is Copyright Astrodienst AG 1997–2026.
+The Pyswisseph team adapted parts of this manual for Python and wrote
+additional material for the Python API.
 
 :Authors: Dieter Koch and Dr. Alois Treindl
 :Website: https://www.astro.com/swisseph
@@ -16,8 +18,9 @@ Original documentation is Copyright Astrodienst AG 1997-2021
 
 .. note::
 
-    This version of the documentation, adapted for the Python programming
-    language, is a work in progress.
+    This development manual describes the redesigned Python interface
+    with Swiss Ephemeris |libswe-version|. For a first calculation, see
+    :doc:`programmers_manual/steps_to_get_a_planets_position`.
     Head to https://github.com/astrorigin/pyswisseph if you want to
     participate.
 
@@ -37,7 +40,7 @@ Original documentation is Copyright Astrodienst AG 1997-2021
 Indices and tables
 ==================
 
-* :ref:`Index of functions <genindex>`
+* :ref:`General index <genindex>`
 
 .. * :ref:`modindex`
 .. * :ref:`search`

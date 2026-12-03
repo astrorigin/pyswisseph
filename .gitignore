@@ -18,12 +18,12 @@ MANIFEST
 build*/
 dist/
 docs/_build
+/sphinx/
 epydoc/*
 make.py
 manifest
 pyswisseph.egg-info/*
 setup.cfg
-src
 swe_unix_src*
 swisseph.*.so
 swisseph.so

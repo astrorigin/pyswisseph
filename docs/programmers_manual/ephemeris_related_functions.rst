@@ -7,51 +7,37 @@ The Ephemeris file related functions
 The ephemeris path
 ==================
 
-This is the first function that should be called before any other function of
-the Swiss Ephemeris. Even if you don't want to set an ephemeris path and use
-the Moshier ephemeris, it is nevertheless recommended to call
-``set_ephe_path(None)``, because this function makes important initializations.
-If you don't do that, the Swiss Ephemeris may work, but the results may be not
-100% consistent.
-
-If the environment variable ``SE_EPHE_PATH`` exists in the environment where
-Swiss Ephemeris is used, its content is used to find the ephemeris files. The
-variable can contain a directory name, or a list of directory names separated
-by ``;`` (semicolon) on Windows or ``:`` (colon) on Unix.
-
-.. note::
-
-   In Python, depending on how the extension was built, the ``path`` argument
-   of the function has a special default value.
+Set the ephemeris directory before making calculations that use data files.
+The :doc:`first calculation <steps_to_get_a_planets_position>` uses the
+analytical ephemeris.
 
 .. autofunction:: swisseph.set_ephe_path
 
-Usually an application will want to set its own ephemeris, e.g. as follows:
+For example, on Debian with the ``swe-data`` packages installed:
 
 .. code-block:: python
 
-    swe.set_ephe_path("/usr/share/sweph/ephe")
+    import swisseph as swe
 
-The argument can be a single directory name or a list of directories, which are
-then searched in sequence. The argument of this call is ignored if the
-environment variable ``SE_EPHE_PATH`` exists and is not empty.
-If you want to make sure that your program overrides any environment variable
-setting, you can use ``os.putenv("SE_EPHE_PATH", "")`` to set it to an empty
-string.
+    swe.set_ephe_path("/usr/share/libswe/ephe")
 
-If the path is longer than 256 bytes, ``set_ephe_path()`` sets the path to a
-predefined default value instead:
+To confirm that the requested data files were used, inspect the returned
+flags as well as the message:
 
-=========== ==================================
-Platform    Default SE_EPHE_PATH
-=========== ==================================
-Windows     ``"\\sweph\\ephe"``
-Mac         ``":ephe:"``
-Unixes      ``".:/users/ephe2/:/users/ephe/"``
-=========== ==================================
+.. code-block:: python
 
-If no environment variable exists and ``set_ephe_path()`` is never called, the
-built-in ephemeris path is used.
+    from swisseph import constants as c
+
+    jd = swe.julday(2000, 1, 1)
+    flags, coordinates, message = swe.calc_ut(jd, c.SE_SUN, flags=c.SEFLG_SWIEPH)
+    if message:
+        print(message)
+    if not (flags & c.SEFLG_SWIEPH):
+        print("The requested Swiss Ephemeris files were not used.")
+
+A valid, nonempty ``SE_EPHE_PATH`` environment setting takes precedence.
+To use a path selected by your application, clear the setting before
+configuring the path.
 
 Asteroid ephemerides are looked for in the subdirectories ``ast0``, ``ast1``,
 ``ast2`` .. ``ast9`` of the ephemeris directory and, if not found there, in the
@@ -77,21 +63,17 @@ The JPL files
 
 .. autofunction:: swisseph.set_jpl_file
 
-.. note::
-
-    If the file name is longer than 256 bytes, ``set_jpl_file()`` cuts the file
-    name to a length of 256 bytes. The error will become visible after the
-    first call of ``calc()``, when it will raise an exception.
+In libswe 2.10.04 the default JPL filename is ``de441.eph``.
+Inspect returned flags and diagnostics to detect fallback.
 
 Library version
 ===============
 
-This string constant is the version number of the Swiss Ephemeris library being
-used.
+.. autofunction:: swisseph.version
 
-.. code-block:: python
-
-   se_version_major, se_version_minor, se_version_patch = swe.version.split('.')
+The integer ``swisseph.__version__`` is the wrapper date code.
+:func:`swisseph.version` reports the bundled Swiss Ephemeris version.
+See :doc:`migration` for how these relate to the distribution version.
 
 Library path
 ============
@@ -103,4 +85,13 @@ Inspect ephemeris files
 
 .. autofunction:: swisseph.get_current_file_data
 
-..
+.. autofunction:: swisseph.get_denum
+
+Advanced settings
+=================
+
+.. autofunction:: swisseph.get_astro_models
+
+.. autofunction:: swisseph.set_astro_models
+
+.. autofunction:: swisseph.set_interpolate_nut

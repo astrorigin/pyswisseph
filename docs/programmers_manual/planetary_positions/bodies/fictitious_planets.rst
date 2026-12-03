@@ -12,7 +12,7 @@ planet number of a fictitious planet is defined as:
 
 .. code-block:: python
 
-    pl = swe.FICT_OFFSET - 1 + nth_fictitious_planet
+    pl = c.SE_FICT_OFFSET - 1 + nth_fictitious_planet
 
 e.g. for Kronos:
 

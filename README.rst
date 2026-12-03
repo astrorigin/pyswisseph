@@ -2,39 +2,58 @@
 Pyswisseph
 ==========
 
-This is the Python extension to the Swiss Ephemeris by AstroDienst.
-
-The Swiss Ephemeris is the de-facto standard library for astrological
-calculations. It is a high-precision ephemeris, based upon the DE431
-ephemerides from NASA's JPL, and covering the time range 13201 BC to AD 17191.
+Pyswisseph provides Python access to the Swiss Ephemeris by Astrodienst.
+It calculates positions of celestial bodies, eclipses, and other astronomical
+phenomena. The available bodies and date ranges depend on the ephemeris and
+data files used.
 
 Usage Example
 =============
 
-::
+Use ``swisseph`` for new Python code. It supports keyword arguments, provides
+defaults where appropriate, and raises ``SwissEphemerisError`` for fatal
+calculation errors. Constants are available from ``swisseph.constants``.
+
+This example calculates the Sun's ecliptic longitude using the built-in
+Moshier ephemeris, which needs no data files::
 
     >>> import swisseph as swe
-    >>> # first set path to ephemeris files
-    >>> swe.set_ephe_path('/usr/share/sweph/ephe')
-    >>> # find time of next lunar eclipse
-    >>> jd = swe.julday(2007, 3, 3) # julian day
-    >>> res = swe.lun_eclipse_when(jd)
-    >>> ecltime = swe.revjul(res[1][0])
-    >>> print(ecltime)
-    (2007, 3, 3, 23.347926892340183)
-    >>> # get ecliptic position of asteroid 13681 "Monty Python"
-    >>> jd = swe.julday(2008, 3, 21)
-    >>> xx, rflags = swe.calc_ut(jd, swe.AST_OFFSET+13681)
-    >>> # print longitude
-    >>> print(xx[0])
-    0.09843983166646618
+    >>> from swisseph import constants as c
+    >>> jd = swe.julday(2000, 1, 1, hour=12.0)
+    >>> flags, coordinates, message = swe.calc_ut(
+    ...     jd, c.SE_SUN, flags=c.SEFLG_MOSEPH | c.SEFLG_SPEED
+    ... )
+    >>> round(coordinates[0], 6)
+    280.36892
+    >>> bool(flags & c.SEFLG_MOSEPH), message
+    (True, '')
+
+Use ``swisseph.capi`` when porting C code or when you need to handle native
+return codes directly. It keeps the ``swe_*`` names and positional arguments
+of the C interface. The same calculation looks like this::
+
+    >>> from swisseph import capi
+    >>> jd = capi.swe_julday(2000, 1, 1, 12.0, capi.SE_GREG_CAL)
+    >>> code, coordinates, message = capi.swe_calc_ut(
+    ...     jd, capi.SE_SUN, capi.SEFLG_MOSEPH | capi.SEFLG_SPEED
+    ... )
+    >>> round(coordinates[0], 6)
+    280.36892
+
+For this calculation, a nonnegative code contains the flags actually used.
+Both interfaces return diagnostic messages on success. On a fatal calculation
+error, CAPI returns the negative code and message, and the Python API raises
+``SwissEphemerisError`` with both available as attributes.
+
+Existing code written for the original Python API can use ``swisseph.legacy``
+as a compatibility layer.
 
 Links
 =====
 
-:Pyswisseph docs:       https://astrorigin.com/pyswisseph
 :Python Package Index:  https://pypi.org/project/pyswisseph
 :AstroDienst:           https://www.astro.com/swisseph
+:Ephemeris downloads:   https://github.com/aloistr/swisseph#compressed-swiss-ephemeris-planet-and-main-asteroid-files
 
 Source code
 ===========
@@ -42,6 +61,9 @@ Source code
 Clone the Github repository with command:
 
 ``git clone --recurse-submodules https://github.com/astrorigin/pyswisseph``
+
+See the `installation guide <docs/programmers_manual/installation.rst>`_
+for build and test instructions.
 
 Licensing
 =========
@@ -52,27 +74,6 @@ See the ``LICENSE.txt`` file.
 The original swisseph library is distributed under a dual licensing system:
 GNU Affero General Public License, or Swiss Ephemeris Professional License.
 For more information, see file ``libswe/LICENSE``.
-
-Test Suite
-==========
-
-For now, the tests can be run with the standard ``python3 setup.py test``
-command. For them to pass successfully, you need a basic set of ephemerides
-files installed somewhere on your system:
-
-- ``seas_18.se1``
-- ``sefstars.txt``
-- ``semo_18.se1``
-- ``sepl_18.se1``
-
-All downloadable from https://www.astro.com/ftp/swisseph/ephe/
-
-The path to the directory containing those files must be indicated in the
-environment variable ``SE_EPHE_PATH``.
-
-For example, on a system with the ``env`` command, you can do::
-
-    env SE_EPHE_PATH="/usr/share/sweph/ephe" python3 setup.py test
 
 Credits
 =======

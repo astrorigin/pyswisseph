@@ -16,7 +16,7 @@ Use these functions to convert:
 
 Past leap seconds are hard coded in the Swiss Ephemeris. Future leap seconds
 can be specified in the file ``seleapsec.txt``.
-See :doc:`` TODO.
+See :doc:`handling_of_leap_seconds`.
 
 .. note::
 
@@ -31,8 +31,8 @@ See :doc:`` TODO.
 
 .. autofunction:: swisseph.jdut1_to_utc
 
-Get correct planetary positions from date and time
-==================================================
+Convert local time to Julian days
+=================================
 
 .. literalinclude:: datetime_example1.py
     :language: python

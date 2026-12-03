@@ -2,23 +2,21 @@
 Coordinate systems, degrees and radians
 =======================================
 
-=================== ========================================================================
-``FLG_EQUATORIAL``  Returns equatorial positions: right ascension and declination
-``FLG_XYZ``         Returns x, y, z coordinates instead of longitude, latitude, and distance
-``FLG_RADIANS``     Returns position in radians, not degrees
-=================== ========================================================================
+- ``SEFLG_EQUATORIAL`` returns right ascension and declination.
+- ``SEFLG_XYZ`` returns Cartesian coordinates.
+- ``SEFLG_RADIANS`` returns angles in radians.
 
 E.g. to compute right ascension and declination, write:
 
 .. code-block:: python
 
-    flags = swe.FLG_SWIEPH | swe.FLG_SPEED | swe.FLG_EQUATORIAL
+    flags = c.SEFLG_SWIEPH | c.SEFLG_SPEED | c.SEFLG_EQUATORIAL
 
 .. note::
 
-    Concerning equatorial coordinates: with sidereal modes ``SIDM_J2000``,
-    ``SIDM_B1950``, ``SIDM_J1900``, ``SIDM_GALALIGN_MARDYKS`` or if the
-    sidereal flag ``SIDBIT_ECL_T0`` is set, the function provides right
+    Concerning equatorial coordinates: with sidereal modes ``SE_SIDM_J2000``,
+    ``SE_SIDM_B1950``, ``SE_SIDM_J1900``, ``SE_SIDM_GALALIGN_MARDYKS`` or if the
+    sidereal flag ``SE_SIDBIT_ECL_T0`` is set, the function provides right
     ascension and declination relative to the mean equinox of the reference
     epoch (J2000, B1950, J1900, etc.).
 

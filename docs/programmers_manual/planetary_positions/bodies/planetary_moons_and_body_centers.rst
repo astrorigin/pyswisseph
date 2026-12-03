@@ -10,20 +10,20 @@ Their Swiss Ephemeris body numbers are between ``PLMOON_OFFSET`` (= 9000) and
 
 .. code-block:: python
 
-    pl = swe.PLMOON_OFFSET + planet_number * 100 + moon_number_in_JPL_Horizons
+    pl = c.SE_PLMOON_OFFSET + planet_number * 100 + moon_number_in_JPL_Horizons
 
 E.g., Jupiter moon Io:
 
 .. code-block:: python
 
-    pl = swe.PLMOON_OFFSET + swe.JUPITER * 100 + 1 # 9000 + 5 * 100 + 1 = 9501
+    pl = c.SE_PLMOON_OFFSET + c.SE_JUPITER * 100 + 1 # 9000 + 5 * 100 + 1 = 9501
 
 Centers of body (COB) are calculated the same way, i.e. like a planetary moon
 but with the "moon number" 99 e.g. Jupiter center of body:
 
 .. code-block:: python
 
-    pl = swe.PLMOON_OFFSET + swe.JUPITER * 100 + 99 # = 9599
+    pl = c.SE_PLMOON_OFFSET + c.SE_JUPITER * 100 + 99 # = 9599
 
 =========== =============== ====
 Planet      Moon numbers    COB
@@ -43,8 +43,8 @@ The ephemeris files of the planetary moons and COB are in the subdirectory
 ``sat``. Like the subdirectories of asteroids, the directory sat must be
 created in the path which is defined using the function ``set_ephe_path()``.
 
-The ephemeris files can be downloaded from here:
-https://www.astro.com/ftp/swisseph/ephe/sat/
+Download the files from the
+`upstream sat directory on GitHub <https://github.com/aloistr/swisseph/tree/master/ephe/sat>`_.
 
 The list of objects available in the Swiss Ephemeris is:
 

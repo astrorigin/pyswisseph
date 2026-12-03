@@ -11,4 +11,9 @@ function ``heliacal_ut()`` documented further above
 
 .. autofunction:: swisseph.heliacal_pheno_ut
 
-..
+Visibility geometry
+===================
+
+.. autofunction:: swisseph.heliacal_angle
+
+.. autofunction:: swisseph.topo_arcus_visionis

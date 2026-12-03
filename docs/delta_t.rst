@@ -23,14 +23,28 @@ provided more exact values for ΔT for epochs after 1700. Since 1962, ΔT has
 been determined from extremely accurate measurements of the Earth rotation by
 the International Earth Rotation and Reference Systems Service (IERS).
 
-Swiss Ephemeris Version 2.06 and later use the ΔT algorithms published in:
+Swiss Ephemeris 2.10.04 uses the model of Stephenson, Morrison, and
+Hohenkerk with its 2020 addendum. It also updates the observations and
+predictions through 2033, corrects the tidal acceleration adjustment, and
+uses DE441 as the default lunar tidal acceleration.
+
+The 2020 addendum by Morrison, Stephenson, Hohenkerk and Zawilski was
+published in *Royal Society Proceedings A* 477 (2021),
+doi:10.1098/rspa.2020.0776. Version 2.10.04 uses its values for the
+years −720 to 1962. Before −720 it uses the long-term expression from
+the JPL Horizons manual. From 1962 onward it uses Astronomical Almanac
+and IERS data.
+
+Historical models
+-----------------
+
+The historical model introduced in Swiss Ephemeris 2.06 was published in:
 
 - Stephenson, F.R., Morrison, L.V., and Hohenkerk, C.Y., "Measurement of the
-  Earth's Rotation: 720 BCE to CE 2015", Royal Society Proceedings A, 7 Dec
-  2016,
-  http://rspa.royalsocietypublishing.org/lookup/doi/10.1098/rspa.2016.0404
+  Earth's Rotation: 720 BCE to CE 2015", Royal Society Proceedings A (2016),
+  doi:10.1098/rspa.2016.0404.
 
-These algorithms are used for epochs before 1 January 1955. From 1955 on we use
+That version used these algorithms before 1 January 1955 and then used
 the values provided by the Astronomical Almanac, pp. K8-9 (since AA 1986). From
 1974 on we use values calculated from data of the Earth Orientation Department
 of the US Naval Observatory:
@@ -50,7 +64,7 @@ ndot = -23.8946 arcsec/cty2). The ΔT values of Astronomical Almanac are
 consistent with ndot = -26 arcsec/cty2, those of Stephenson & alii 2016 with
 ndot = -25.85 arcsec/cty2.
 
-For the time after the last tabulated value, we use the formula of Stephenson
+For the time after the last tabulated value, that version used the formula of Stephenson
 (1997; p. 507), with a modification that avoids a discontinuity at the end of
 the tabulated period. A linear term is added that makes a slow transition from
 the table to the formula over a period of 100 years.

@@ -29,9 +29,9 @@ sample calculation given by AA2006 (p. B61-B63), AA2011 and AA2013
 given on page B62 does not have enough digits in order to produce the correct
 final result. With later AA2011 and AA2013, there is no such problem.)
 
-The Swiss Ephemeris uses JPL Ephemeris DE431 since version 2.0 (2014). The
-Astronomical Almanac uses JPL Ephemeris DE430 since 2016. The Swiss Ephemeris
-and the Astronomical Almanac still perfectly agree.
+The Swiss Ephemeris used DE431 from 2014 until the transition to DE441
+in 2026. The Astronomical Almanac began using DE430 in 2016. The examples
+above describe comparisons against the editions and files named there.
 
 Detailed instructions how to compare planetary positions as given by the Swiss
 Ephemeris with those of Astronomical Almanac are given in Appendix D at the end
@@ -70,6 +70,20 @@ Swiss Ephemeris versions 2.00 and higher contain code to reproduce positions of
 Horizons with a precision of about 1 mas for 1799 CE – today. From version 2.07
 on, Horizons can be reproduced with a similar precision for its whole time
 range.
+
+In Swiss Ephemeris 2.10.04, Horizons emulation requires a direct JPL file.
+The library ignores requests for Horizons emulation with compressed
+Swiss Ephemeris files and returns a diagnostic.
+
+November 2026 comparison with DE441
+-----------------------------------
+
+In the upstream 2.10.04 tests, astrometric and apparent ICRF positions from
+the Sun through Pluto agreed with Horizons to 0.003–0.14 milliarcseconds
+using the direct DE441 file. The comparison used 200 dates from 1600 to
+2500 and excluded one Mercury observation near inferior conjunction.
+The Moon differed by up to 2.0 milliarcseconds. Topocentric comparisons
+also depend on the ΔT assumptions of the two systems.
 
 For best agreement with Horizons, current data files with Earth orientation
 parameters (EOP) must be downloaded from the IERS website and put into the

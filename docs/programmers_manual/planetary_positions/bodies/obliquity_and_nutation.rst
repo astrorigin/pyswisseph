@@ -2,14 +2,14 @@
 Obliquity and nutation
 ======================
 
-A special body number ``ECL_NUT`` is provided to compute the obliquity of
+A special body number ``SE_ECL_NUT`` is provided to compute the obliquity of
 the ecliptic and the nutation. Of course nutation is already added internally
 to the planetary coordinates by ``calc()`` but sometimes it will be
 needed as a separate value.
 
 .. code-block:: python
 
-    xx, retflags = swe.calc(tjd_et, swe.ECL_NUT, 0)
+    retflags, xx, message = swe.calc(tjd_et, c.SE_ECL_NUT, 0)
 
 ``xx`` is a tuple of 6 floats as usual. It will be filled as follows:
 

@@ -9,7 +9,8 @@ present. However, it is strongly recommended to *not* use the old file anymore.
 The data in the file are outdated, and the algorithms are also not as accurate
 as those used with the file ``sefstars.txt``.
 
-That file is found there: https://www.astro.com/ftp/swisseph/ephe/
+Download ``sefstars.txt`` from the
+`upstream GitHub ephe directory <https://github.com/aloistr/swisseph/tree/master/ephe>`_.
 
 .. autofunction:: swisseph.fixstar_ut
 
@@ -20,8 +21,8 @@ That file is found there: https://www.astro.com/ftp/swisseph/ephe/
 .. autofunction:: swisseph.fixstar2
 
 Distances are given in AU. (To convert them from AU to lightyears or parsec,
-you can use the following constants: ``swe.AUNIT_TO_LIGHTYEAR`` and
-``swe.AUNIT_TO_PARSEC``.)
+you can use the following constants: ``c.SE_AUNIT_TO_LIGHTYEAR`` and
+``c.SE_AUNIT_TO_PARSEC``.)
 
 The daily motions of the fixed stars contain components of precession,
 nutation, aberration, parallax and the proper motions of the stars.
@@ -121,8 +122,8 @@ name) is a practical feature if one wants to list all stars:
     for i in range(1, 10000): # any number greater than number of lines in sefstars.txt
         star = '%d' % i
         try:
-            xx, retnam, retflags = swe.fixstar2_ut(star, tjd, flags)
-        except swe.Error:
+            retflags, xx, retnam, message = swe.fixstar2_ut(star, tjd, flags)
+        except swe.SwissEphemerisError:
             break
         # do something with star positions ...
 

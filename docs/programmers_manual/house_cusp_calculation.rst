@@ -69,13 +69,18 @@ Character       House method
 
 The extended house functions ``houses_ex()`` and ``houses_ex2()`` do exactly
 the same calculations as ``houses()``. The difference is that the extended
-functions have a parameter ``flags``, which can be set to ``FLG_SIDEREAL``, if
+functions have a parameter ``flags``, which can be set to ``SEFLG_SIDEREAL``, if
 sidereal house positions are wanted. The house function returns data based on
-the true equator and equinox of date. If the flag ``FLG_NONUT`` is set, then
+the true equator and equinox of date. If the flag ``SEFLG_NONUT`` is set, then
 the house cusps will be based on the mean equator and equinox of date. However,
 we recommend to use the true equator and equinox. The function ``houses_ex2()``
 also provides the speeds ("daily motions") of the house cusps and additional
 points.
+
+In libswe 2.10.04, ``houses_ex2()`` and ``houses_armc_ex2()`` use
+closed-form cusp speeds. With ``SEFLG_RADIANS`` on ``houses_ex2()``,
+the speeds are in radians per day. Earlier libswe versions returned
+speeds in degrees per day with that flag.
 
 Before calling ``houses_ex()`` or ``houses_ex2()`` for sidereal house positions,
 the sidereal mode can be set by calling the function ``set_sid_mode()``. If
@@ -90,7 +95,7 @@ composite ARMC which is computed from two natal ARMCs. In this case, the
 function ``houses_armc()`` or ``houses_armc_ex2()``  can be used. Since these
 functions require the ecliptic obliquity ``eps``, one will probably want to
 calculate a composite value for this parameter also. To do this, one has to
-call ``calc()`` with ``ECL_NUT`` for both birth dates and then calculate the
+call ``calc()`` with ``SE_ECL_NUT`` for both birth dates and then calculate the
 average of both ``eps``.
 
 "Sunshine" or Makransky houses require a special handling with the function
@@ -100,16 +105,15 @@ of the Sun and save it in the variable ``ascmc[9]``. For house cusps of a
 composite chart, one has to calculate the composite declination of the Sun
 (= average of the declinations of the natal Suns).
 
-There is no extended function for ``houses_armc()``. Therefore, if one wants to
-compute such exotic things as the house cusps of a sidereal composite chart,
-the procedure will be more complicated:
+The ARMC-based functions do not take a sidereal flag. To compute the cusps
+of a sidereal composite chart, apply the ayanamsha after the calculation:
 
 .. code-block:: python
 
     # sidereal composite house computation
     # with true epsilon, but without nutation in longitude
-    x1, rflags = swe.calc_ut(tjdut1, swe.ECL_NUT, 0)
-    x2, rflags = swe.calc_ut(tjdut2, swe.ECL_NUT, 0)
+    rflags, x1, message = swe.calc_ut(tjdut1, c.SE_ECL_NUT, 0)
+    rflags, x2, message = swe.calc_ut(tjdut2, c.SE_ECL_NUT, 0)
     armc1 = swe.sidtime(tjdut1) * 15
     armc2 = swe.sidtime(tjdut2) * 15
     armc_comp = composite(armc1, armc2 ) # user defined function
@@ -117,12 +121,10 @@ the procedure will be more complicated:
     # ayanamsha for the middle of the two birth dates
     # the difference will be microscopic
     tjd_comp = (tjdut1 + tjdut2) / 2
-    rflags, aya = swe.get_ayanamsa_ex_ut(tjd_comp, flags)
-    cusps, ascmc = swe.houses_armc(armc_comp, geolat, eps_comp, hsys)
-    for i in range(12):
-        cusps[i] = swe.degnorm(cusps[i] - aya)
-    for i in range(10):
-        ascmc[i] = swe.degnorm(ascmc[i] - aya)
+    rflags, aya, message = swe.get_ayanamsa_ex_ut(tjd_comp, flags)
+    status, cusps, ascmc = swe.houses_armc(armc_comp, geolat, eps_comp, hsys)
+    cusps = tuple(swe.degnorm(cusp - aya) for cusp in cusps)
+    ascmc = tuple(swe.degnorm(point - aya) for point in ascmc)
 
 Or if you want to calculate sidereal progressions, do as follows:
 

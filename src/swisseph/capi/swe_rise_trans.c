@@ -1,0 +1,119 @@
+/*
+ * Copyright (c) 2007-2026 Stanislas Marquis <stan@astrorigin.com>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+PyDoc_STRVAR(
+    capi_swe_rise_trans_doc,
+    "swe_rise_trans(tjd_ut, ipl, starname, epheflag, rsmi, geopos, atpress,\n"
+    "    attemp, /)\n"
+    "\n"
+    "Find a rise, set or meridian transit after a given time.\n"
+    "\n"
+    ":Args: float tjd_ut, int ipl, str or None starname, int epheflag, int\n"
+    "    rsmi, sequence geopos, float atpress, float attemp\n"
+    "\n"
+    ":Param float tjd_ut: Starting Julian day in Universal Time (UT).\n"
+    ":Param int ipl: Swiss Ephemeris identifier of a planet, Moon or\n"
+    "    asteroid; a nonempty starname selects a fixed star instead.\n"
+    ":Param starname: Fixed-star search name, empty string for a numbered\n"
+    "    body, or None for a null pointer. Names follow swe_fixstar\n"
+    "    conventions; UTF-8 input cannot contain NUL or exceed twice\n"
+    "    SE_MAX_STNAME bytes. Libswe can rewrite the name.\n"
+    ":Type starname: str or None\n"
+    ":Param int epheflag: Ephemeris and calculation flags passed to libswe.\n"
+    ":Param int rsmi: Event and option bits. ``SE_CALC_RISE`` and\n"
+    "    ``SE_CALC_SET`` select rise and set; ``SE_CALC_MTRANSIT`` and\n"
+    "    ``SE_CALC_ITRANSIT`` select upper and lower meridian transit. Zero\n"
+    "    defaults to rise. For rise or set, ``SE_BIT_DISC_CENTER`` or\n"
+    "    ``SE_BIT_DISC_BOTTOM`` selects the disc point; the default is upper\n"
+    "    limb. ``SE_BIT_NO_REFRACTION`` disables refraction;\n"
+    "    ``SE_BIT_FIXED_DISC_SIZE`` fixes disc size.\n"
+    "    ``SE_BIT_CIVIL_TWILIGHT``, ``SE_BIT_NAUTIC_TWILIGHT`` and\n"
+    "    ``SE_BIT_ASTRO_TWILIGHT`` select solar twilight.\n"
+    "    ``SE_BIT_GEOCTR_NO_ECL_LAT`` uses geocentric position with ecliptic\n"
+    "    latitude zero; ``SE_BIT_HINDU_RISING`` combines that option with\n"
+    "    disc center and no refraction.\n"
+    ":Param geopos: At least three numbers: geographic longitude in degrees\n"
+    "    east positive, latitude in degrees north positive, altitude in\n"
+    "    meters above sea level. Extra items are ignored. Libswe checks\n"
+    "    altitude from -500 to 25000 m on the slow path.\n"
+    ":Type geopos: sequence of float\n"
+    ":Param float atpress: Atmospheric pressure in mbar/hPa. Zero requests an\n"
+    "    estimate from observer altitude and temperature.\n"
+    ":Param float attemp: Atmospheric temperature in degrees Celsius.\n"
+    ":Return: ``(code, starname_out, tret, serr)``. Code is 0 for a found\n"
+    "    event, -2 if no rise/set is found because the body is circumpolar,\n"
+    "    or -1 for an error. Tret is one Julian day UT, initialized to zero\n"
+    "    before the call; post-call name and message are preserved on error.\n"
+    "    Meridian transit is not generally the same as culmination.\n"
+    ":Rtype: tuple[int, str or None, float, str]\n"
+    ":Raises TypeError: If an argument has an incompatible type or geopos\n"
+    "    has fewer than three numeric items.\n"
+    ":Raises ValueError: If starname contains NUL or exceeds its byte limit.\n"
+    ":Raises OverflowError: If an integer exceeds its C type range.\n"
+    "\n"
+    "Libswe may set its topocentric observer to geopos and leave it changed;\n"
+    "SE_BIT_GEOCTR_NO_ECL_LAT selects a geocentric path. The fast and slow\n"
+    "paths may have different effects on internal state."
+);
+
+static PyObject *
+capi_swe_rise_trans(PyObject *self, PyObject *args)
+{
+    double t_ut, atpress, attemp, tret = 0.0;
+    double geopos[3];
+    int ipl, iflag, rsmi;
+    PyObject *pyname, *pygeopos, *name, *message, *result;
+    char star[2 * SE_MAX_STNAME + 1] = {0};
+    char serr[AS_MAXCH] = {0};
+    char *starname = NULL;
+    int32 code;
+
+    if (!PyArg_ParseTuple(args, "diOiiOdd:swe_rise_trans", &t_ut,
+                          &ipl, &pyname, &iflag, &rsmi, &pygeopos,
+                          &atpress, &attemp))
+        return NULL;
+    if (pyname != Py_None) {
+        Py_ssize_t length;
+        const char *input = PyUnicode_AsUTF8AndSize(pyname, &length);
+        if (input == NULL)
+            return NULL;
+        if (memchr(input, '\0', (size_t) length) != NULL) {
+            PyErr_SetString(PyExc_ValueError, "starname must not contain NUL");
+            return NULL;
+        }
+        if (length > 2 * SE_MAX_STNAME) {
+            PyErr_SetString(PyExc_ValueError,
+                            "starname exceeds 2 * SE_MAX_STNAME UTF-8 bytes");
+            return NULL;
+        }
+        memcpy(star, input, (size_t) length);
+        starname = star;
+    }
+    if (capi_sequence_to_doubles(pygeopos, 3, geopos,
+                                 "swe_rise_trans", "geopos") < 0)
+        return NULL;
+
+    code = swe_rise_trans(t_ut, (int32) ipl, starname, (int32) iflag,
+                               (int32) rsmi, geopos, atpress, attemp,
+                               &tret, serr);
+    if (starname == NULL) {
+        name = Py_None;
+        Py_INCREF(name);
+    } else {
+        name = PyUnicode_DecodeUTF8(star, (Py_ssize_t) strlen(star),
+                                    "surrogateescape");
+        if (name == NULL)
+            return NULL;
+    }
+    message = capi_decode_serr(serr);
+    if (message == NULL) {
+        Py_DECREF(name);
+        return NULL;
+    }
+    result = Py_BuildValue("iOdO", (int) code, name, tret, message);
+    Py_DECREF(name);
+    Py_DECREF(message);
+    return result;
+}

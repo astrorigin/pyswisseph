@@ -2,119 +2,88 @@
 Installation
 ============
 
-Installation from PyPI
-======================
+Build the development version
+=============================
 
-Pyswisseph packages are published on the
-`Python Package Index <https://pypi.org/project/pyswisseph/>`_.
-The preferred tool for installing packages from PyPI is **pip**. This tool is
-provided with all modern versions of Python.
+You need Git, CMake 3.18 or later, a C compiler and Python 3.10 or later
+with its development headers.
+Clone the repository with its submodules. If the repository is already
+cloned, initialize the submodules with ``git submodule update --init``.
 
-Open your terminal and run the following command.
+From the repository root, configure and build the extension:
 
-::
+.. code-block:: sh
 
-    pip install -U pyswisseph
+   cmake -S . -B build
+   cmake --build build
+   PYTHONPATH=build python -c "import swisseph; print(swisseph.version())"
 
-Installation from *PyPI* also allows you to install the latest development
-release (if it exists). To do this, use the ``--pre`` flag.
+Use the same Python interpreter that CMake selected. On Unix, the
+``PYTHONPATH`` assignment above applies to one command. On Windows, set
+``PYTHONPATH`` in your shell to the build directory before running Python.
 
-::
+With a multi-configuration generator such as Visual Studio, Xcode or
+Ninja Multi-Config, build with ``cmake --build build --config Release``.
+Set ``PYTHONPATH`` to ``build/Release`` for that configuration. Use the same
+directory when building this manual or passing ``--build-dir`` to the stub
+generator.
 
-    pip install -U --pre pyswisseph
-
-Installation from source
-========================
-
-You can install Pyswisseph directly from a clone of the `Git repository`_.
-That if you want the latest "unstable" development version.
-
-Clone and build using **pip** with the following commands.
-
-::
-
-    git clone --recurse-submodules https://github.com/astrorigin/pyswisseph
-    cd pyswisseph
-    pip install .
-
-The usual ``python setup.py install`` procedure works fine, too.
-
-.. _Git repository: https://github.com/astrorigin/pyswisseph
-
-Build using CMake
+Running the tests
 =================
 
-It is possible to build the extension with `CMake`_. This is especially useful
-for development, or if you want more flexibility.
+After building, run the test suite from the repository root:
 
-.. _CMake: https://cmake.org/
+.. code-block:: sh
 
-Here is a list of interesting **cmake** options:
+   ctest --test-dir build --output-on-failure
 
- - ``CMAKE_BUILD_TYPE``: Release, Debug
- - ``PYSWE_AUTO_SET_EPHE_PATH``: set ephemeris path on module import (on or off)
- - ``PYSWE_DEFAULT_EPHE_PATH``: path to directory containing ephemeris files
- - ``PYSWE_USE_SWEPHELP``: build the ``swisseph.contrib`` submodule (on or off)
+For a multi-configuration build, add ``-C Release`` to test the Release
+configuration. Integration tests that require ephemeris files are skipped
+when the files are unavailable. To use your own files, set ``SE_EPHE_PATH``
+to their directory. See ``tests/README.txt`` in the source tree for details.
 
-CMake on Linux
---------------
+The published release
+=====================
 
-Here is an example using **ccmake**, an application with a terminal
-user-interface. You can use **cmake-gui** if you prefer, or the regular
-**cmake**.
+The existing `PyPI distribution <https://pypi.org/project/pyswisseph/>`_
+provides the previous API. This manual describes the redesigned development
+package built from this checkout. See :doc:`/programmers_manual/migration` for the changes
+that affect existing Python code.
 
-.. code-block:: bash
-
-    git clone --recurse-submodules https://github.com/astrorigin/pyswisseph
-    cd pyswisseph
-    mkdir build
-    cd build
-    ccmake ..
-    # 'configure' and select your options, 'configure' again
-    # until you can 'generate' and exit
-    # with the regular cmake, it looks like this:
-    #cmake -D CMAKE_BUILD_TYPE=Release -D PYSWE_USE_SWEPHELP=0 ..
-    make
-    # put the resulting file 'swisseph.so' in your sys.path
-
-CMake on Windows
-----------------
-
-What's needed:
-
-- Visual Studio (tools for development with C++)
-  from https://visualstudio.microsoft.com
-- Python, CMake and Git, to clone the repository.
-- Use CMake to create a "solution":
-
-  1. Browse to the source code directory
-  2. Browse to an empty directory where you want to build
-  3. Click *Configure*, select your version of Visual Studio in the menu
-  4. Lines in red are newly found options, leave untouched in doubt
-  5. Click *Configure* again, lines become white, click *Generate*
-  6. With Visual Studio, open the "solution" located in your build directory
-  7. Select *Release* build type instead of *Debug*, click *Build Solution*
-
-.. image:: cmake01.png
-    :align: center
-
-The file ``swisseph.pyd`` is found in your build directory, under ``Release``.
-Put this file in your ``sys.path``.
+.. _ephemeris-downloads:
 
 Ephemeris files
 ===============
 
-Where to go from here?
+The Moshier ephemeris used in
+:doc:`/programmers_manual/steps_to_get_a_planets_position` needs no files.
+Choose the download source for the bodies you need:
 
-One probably wants a few ephemeris files to work with. They can be found there:
-https://www.astro.com/ftp/swisseph/ephe/
+- **Base files** are in the upstream
+  `GitHub ephe directory <https://github.com/aloistr/swisseph/tree/master/ephe>`_.
+  This includes the planetary, lunar, and main-asteroid files and the
+  fixed-star catalogue.
+- **Additional numbered asteroids** are in the
+  `complete asteroid archive <https://ephe.scryr.io/ephe/>`_.
+  The `public Dropbox archive <https://www.dropbox.com/scl/fo/y3naz62gy6f6qfrhquu7u/h?rlkey=ejltdhb262zglm7eo6yfj2940&dl=0>`_
+  is another source. See :doc:`/ephemerides/asteroids/asteroid_ephemeris_files`
+  for the naming and directory layout.
 
-For description of the main ephemeris files, see chapter
-:doc:`/ephemerides/planetary_and_lunar/three_ephemerides/swiss_ephemeris`.
-About asteroids, see chapter
-:doc:`/ephemerides/asteroids/asteroid_ephemeris_files`.
+Place the files in an ephemeris directory and keep their subdirectories.
+Direct JPL calculations require a separate binary JPL ephemeris file.
+On Debian, the
+``swe-data`` packages provide Swiss Ephemeris files in
+``/usr/share/libswe/ephe``. For details, see :ref:`The ephemeris path`.
 
-Details about where to install your files (and why) and the "ephemeris path",
-see chapter :ref:`The ephemeris path`.
+Building this manual
+====================
 
-..
+With Sphinx installed for the build interpreter, run from the repository
+root:
+
+.. code-block:: sh
+
+   PYTHONPATH=build python -m sphinx -b html -n -W --keep-going docs docs/_build/html
+
+Open ``docs/_build/html/index.html`` in a browser. The build imports the
+compiled package so it can render the API docstrings.

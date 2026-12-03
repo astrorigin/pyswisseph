@@ -2,19 +2,14 @@
 Ephemeris flags
 ===============
 
-The flags to choose an ephemeris are:
+- :data:`swisseph.constants.SEFLG_SWIEPH` requests the compressed Swiss
+  Ephemeris files. This is the default for :func:`swisseph.calc` and
+  :func:`swisseph.calc_ut`.
+- :data:`swisseph.constants.SEFLG_MOSEPH` requests the built-in analytical
+  ephemeris.
+- :data:`swisseph.constants.SEFLG_JPLEPH` requests a binary JPL file.
 
-=============== =====================
-``FLG_JPLEPH``  Use JPL ephemeris
-``FLG_SWIEPH``  Use Swiss Ephemeris
-``FLG_MOSEPH``  Use Moshier ephemeris
-=============== =====================
-
-If none of this flags is specified, ``calc()`` tries to compute the default
-ephemeris. The default ephemeris is defined as ``FLG_DEFAULTEPH`` and equals
-``FLG_SWIEPH``. In this case the default ephemeris is Swiss Ephemeris. If you
-have not specified an ephemeris in ``flags``, ``calc()`` tries to compute a
-Swiss Ephemeris position. If it does not find the required Swiss Ephemeris file
-either, it computes a Moshier position.
-
-..
+A missing file can cause a successful calculation to use a different
+ephemeris. Check the returned flags and diagnostic message. See
+:doc:`/ephemerides/planetary_and_lunar/three_ephemerides/index` to compare
+the three ephemerides.

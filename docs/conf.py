@@ -1,54 +1,75 @@
-# Configuration file for the Sphinx documentation builder.
-#
-# This file only contains a selection of the most common options. For a full
-# list see the documentation:
-# https://www.sphinx-doc.org/en/master/usage/configuration.html
+# Copyright (c) 2007-2026 Stanislas Marquis <stan@astrorigin.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later
 
-# -- Path setup --------------------------------------------------------------
+"""Sphinx settings for the Python programmer's manual."""
 
-# If extensions (or modules to document with autodoc) are in another directory,
-# add these directories to sys.path here. If the directory is relative to the
-# documentation root, use os.path.abspath to make it absolute, like shown here.
-#
-# import os
-# import sys
-# sys.path.insert(0, os.path.abspath('.'))
+from pathlib import Path
+import pydoc
 
+from docutils import nodes
+from docutils.parsers.rst import Directive
+from sphinx.errors import ConfigError
 
-# -- Project information -----------------------------------------------------
+try:
+    import swisseph
+    from swisseph import capi
+except ImportError as exc:
+    raise ConfigError(
+        "Build the extension with CMake and put the build directory on "
+        "PYTHONPATH before running Sphinx."
+    ) from exc
 
-project = 'Pyswisseph'
-copyright = '2007-2021, Pyswisseph authors'
-author = ''
-version = '2.10.02.0-dev'
-release = '2.10.02.0-dev'
-
-# -- General configuration ---------------------------------------------------
-
-# Add any Sphinx extension module names here, as strings. They can be
-# extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
-# ones.
-extensions = [
-    'sphinx.ext.autodoc'
-]
-
-# Add any paths that contain templates here, relative to this directory.
-templates_path = ['_templates']
-
-# List of patterns, relative to source directory, that match files and
-# directories to ignore when looking for source files.
-# This pattern also affects html_static_path and html_extra_path.
-exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
+project = "Pyswisseph"
+copyright = "2007–2026, Pyswisseph authors"
+# The release label refers to the distribution, not the wrapper date code.
+release = "Development documentation"
+version = release
+rst_epilog = (
+    f"\n.. |libswe-version| replace:: {swisseph.version()}\n"
+    f".. |wrapper-date-code| replace:: {swisseph.__version__}\n"
+)
+extensions = ["sphinx.ext.autodoc"]
+exclude_patterns = ["_build"]
+html_theme = "classic"
 
 
-# -- Options for HTML output -------------------------------------------------
+class PydocOutput(Directive):
+    """Render the built module's help as plain text."""
 
-# The theme to use for HTML and HTML Help pages.  See the documentation for
-# a list of builtin themes.
-#
-html_theme = 'classic'
+    required_arguments = 1
 
-# Add any paths that contain custom static files (such as style sheets) here,
-# relative to this directory. They are copied after the builtin static files,
-# so a file named "default.css" will overwrite the builtin "default.css".
-html_static_path = ['_static']
+    def run(self):
+        modules = {"swisseph": swisseph, "swisseph.capi": capi}
+        name = self.arguments[0]
+        if name not in modules:
+            raise self.error(f"Unsupported module for pydoc output: {name}")
+        module = modules[name]
+        filename = Path(module.__file__)
+        self.state.document.settings.record_dependencies.add(str(filename))
+
+        output = pydoc.render_doc(module, renderer=pydoc.plaintext)
+        body, separator, file_section = output.rpartition("\nFILE\n")
+        if separator and file_section.strip() == str(filename.resolve()):
+            output = f"{body}{separator}    swisseph/{filename.name}\n"
+
+        block = nodes.literal_block(output, output)
+        block["language"] = "text"
+        return [block]
+
+
+def document_constants(app, what, name, obj, options, lines):
+    """List public constants and add their native descriptions to autodoc."""
+    if what == "module" and name == "swisseph.constants":
+        for constant in sorted(name for name in obj.__all__ if name.isupper()):
+            lines.extend(("", f".. autodata:: {name}.{constant}"))
+    elif what == "data":
+        module, _, constant = name.rpartition(".")
+        if module in {"swisseph.constants", "swisseph.capi"}:
+            description = capi._constant_docs.get(constant)
+            if description is not None:
+                lines[:] = description.splitlines()
+
+
+def setup(app):
+    app.connect("autodoc-process-docstring", document_constants)
+    app.add_directive("pydoc-output", PydocOutput)

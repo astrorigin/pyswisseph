@@ -2,6 +2,11 @@
 How the asteroids were computed
 ===============================
 
+The 2.10.04 data use the same 16 perturbing asteroids as JPL Horizons.
+The updated main-asteroid files use JPL SB441-N16 for Ceres, Pallas, Juno,
+and Vesta. Chiron and Pholus were recomputed. The older integration
+procedure is described below for historical context.
+
 To generate our asteroid ephemerides, we have modified the numerical integrator
 of Steve Moshier, which was capable to rebuild the DE200 JPL ephemeris.
 

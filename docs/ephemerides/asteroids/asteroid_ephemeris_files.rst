@@ -10,7 +10,9 @@ The names of these files are of the following form:
 
     ``seas_18.se1`` (main asteroids for 600 years from 1800 - 2400)
 
-The size of such a file is about 200 kb.
+The file is about 0.24 MB. The current series covers roughly 8000 BCE
+to 9000 CE. See :doc:`ceres_pallas_juno_vesta` for the precise coverage
+of those four bodies.
 
 All other asteroids are available in separate files. The names of additional
 asteroid files look like:
@@ -26,7 +28,10 @@ The numerical integration of the all numbered asteroids is an ongoing effort.
 In December 1998, 8000 asteroids were numbered, and their orbits computed by
 the developers of Swiss Ephemeris. In January 2001, the list of numbered
 asteroids reached 20957, in January 2014 more than 380.000, and it is still
-growing very fast.
+growing very fast. In November 2026 the upstream inventory recorded
+895,910 numbered asteroids, 895,906 short files and 25,802 long files.
+The four main asteroids Ceres, Pallas, Juno and Vesta use the shared
+``seas*.se1`` files.
 
 Any asteroid can be called either with the JPL, the Swiss, or the Moshier
 ephemeris flag, and the results will be slightly different. The reason is that
@@ -36,13 +41,15 @@ from the ephemeris that has been specified.
 Availability of asteroid files
 ------------------------------
 
-All short files (over 200000) are available for free download at our ftp server
-ftp://ftp.astro.ch/pub/swisseph. (and https://www.astro.com/ftp/swisseph/ephe/)
+The GitHub ``ephe/`` directory carries the shared ``seas*.se1`` files.
+Use the `asteroid archive <https://ephe.scryr.io/ephe/>`_ to download
+individual files for other numbered asteroids. The installation guide lists
+both sources and the Dropbox alternative. See :ref:`ephemeris-downloads`.
 
-The purpose of providing this large number of files for download is that the
-user can pick those few asteroids he/she is interested in.
-
-For all named asteroids also a long (6000 years) file is available in the
-download area.
+The subdirectory name is ``astN``, where ``N`` is the asteroid number
+divided by 1,000, rounded down. For example, files for asteroid 3768 are in
+``ast3/``. Keep that subdirectory under your local ephemeris directory.
+Short files, such as ``se03768s.se1``, end in ``s.se1``. Where available,
+the long file, such as ``se03768.se1``, is in the same subdirectory.
 
 ..

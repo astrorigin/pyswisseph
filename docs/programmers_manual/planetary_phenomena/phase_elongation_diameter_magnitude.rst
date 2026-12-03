@@ -12,7 +12,7 @@ functions do exactly the same but expect a different time parameter.
     very simple. The phase of the moon, its distance from the Earth and the
     sun is considered, but no other factors.
 
-    ``flags`` also allows ``FLG_TRUEPOS``, ``FLG_HELCTR``
+    ``flags`` also allows ``SEFLG_TRUEPOS``, ``SEFLG_HELCTR``
 
 .. autofunction:: swisseph.pheno_ut
 

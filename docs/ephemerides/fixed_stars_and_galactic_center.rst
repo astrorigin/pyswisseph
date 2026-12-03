@@ -18,8 +18,7 @@ In Jan. 2011 (Version 1.77) a new fixed stars file ``sefstars.txt`` was created
 from the SIMBAD database with a data format that is compatible with the SIMBAD
 database. The file continues to be updated every few years.
 
-(The latest version of ``sefstars.txt`` is found at astro.com download area:
-https://www.astro.com/ftp/swisseph/ephe/. More details in the chapter
-:doc:`/programmers_manual/fixed_stars/fixed_stars_positions`.)
+For the ``sefstars.txt`` download and setup, see
+:doc:`/programmers_manual/fixed_stars/fixed_stars_positions`.
 
 ..

@@ -13,8 +13,9 @@ End date    11 Jan 17000 CE Greg.           JD 7930192.5
 JPL is the Jet Propulsion Laboratory of NASA in Pasadena, CA, USA (see
 http://www.jpl.nasa.gov). Since many years this institute, which is in charge
 of the planetary missions of NASA, has been the source of the highest precision
-planetary ephemerides. The currently newest version of JPL ephemeris is the
-DE430/DE431.
+planetary ephemerides. Swiss Ephemeris 2.10.04 uses DE441 as its default JPL ephemeris.
+The file ``de441.eph`` used by Swiss Ephemeris covers the interval shown
+above.
 
 There are several versions of the JPL Ephemeris. The version is indicated by
 the DE-number. A higher number indicates a more recent version. Swisseph should
@@ -135,13 +136,14 @@ Year    dL(TT)
 3000    -53.38"
 ======= =======
 
-The Swiss Ephemeris is based on the latest JPL file, and reproduces the full
-JPL precision with better than 1/1000 of an arc second, while requiring only a
-tenth storage. Therefore for most applications it makes little sense to get the
+The current compressed Swiss Ephemeris files are based on DE441 and take up
+about 125 MB compared with 2.8 GB for the full JPL file. Their maximum
+differences from DE441 are 0.3 to 1.2 milliarcseconds for the Sun and planets
+and 1.7 milliarcseconds for the Moon. Therefore for most applications it makes little sense to get the
 full JPL file. Precision comparison can be done at the Astrodienst web server.
 The Swiss Ephemeris test page http://www.astro.com/swisseph/swetest.htm allows
 to compute planetary positions for any date using the full JPL ephemerides
-DE200, DE406, DE421, DE431, or the compressed Swiss Ephemeris or the Moshier
+DE200, DE406, DE421, DE431, DE441, or the compressed Swiss Ephemeris or the Moshier
 ephemeris.
 
 ..
