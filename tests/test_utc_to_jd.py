@@ -70,7 +70,8 @@ class UtcToJdTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 swisseph.utc_to_jd(year, 1, 1, 0, 0, 0)
         for value in (float('nan'), float('inf'), 10**1000):
-            with self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.assertRaises(error):
                 swisseph.utc_to_jd(2000, 1, 1, 0, 0, value)
         with self.assertRaises(ValueError):
             swisseph.utc_to_jd(2000, 1, 1, 0, 0, 0, cal=2)

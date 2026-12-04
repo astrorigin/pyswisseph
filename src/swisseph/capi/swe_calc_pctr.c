@@ -69,7 +69,9 @@ PyDoc_STRVAR(
     "    libswe because some early fatal-error paths do not write the C\n"
     "    output array. It preserves the negative return code and ``serr``\n"
     "    instead of translating the failure into an exception.\n"
-    ":Rtype: tuple[int, tuple[float, float, float, float, float, float], str]"
+    ":Rtype: tuple[int, tuple[float, float, float, float, float, float], str]\n\n"
+    "Non-finite dates or dates outside the safe ephemeris calendar range\n"
+    "raise ValueError before reaching libswe.\n"
 );
 
 static PyObject *
@@ -92,6 +94,8 @@ capi_swe_calc_pctr(PyObject *self, PyObject *args)
             &iflag)) {
         return NULL;
     }
+    if (capi_check_ephemeris_jd(tjd_et) < 0)
+        return NULL;
 
     return_code = swe_calc_pctr(
         tjd_et,

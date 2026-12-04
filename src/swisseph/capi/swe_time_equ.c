@@ -35,6 +35,8 @@ capi_swe_time_equ(PyObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "d:swe_time_equ", &tjd))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd) < 0)
+        return NULL;
     code = swe_time_equ(tjd, &equation, serr);
     message = capi_decode_serr(serr);
     if (message == NULL)

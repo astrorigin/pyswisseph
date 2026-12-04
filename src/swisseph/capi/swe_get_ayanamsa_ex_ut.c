@@ -48,6 +48,8 @@ capi_swe_get_ayanamsa_ex_ut(PyObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "di:swe_get_ayanamsa_ex_ut", &tjd_ut, &iflag))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd_ut) < 0)
+        return NULL;
     code = swe_get_ayanamsa_ex_ut(tjd_ut, (int32) iflag, &ayanamsa, serr);
     return Py_BuildValue("idN", (int) code, ayanamsa, capi_decode_serr(serr));
 }

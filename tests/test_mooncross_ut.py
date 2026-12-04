@@ -68,9 +68,10 @@ class MooncrossUtTests(unittest.TestCase):
     def test_validation(self):
         for index in (0, 1):
             for value in (float("nan"), float("inf"), 10 ** 1000):
+                error = OverflowError if value == 10**1000 else ValueError
                 args = [90, 2451545]
                 args[index] = value
-                with self.subTest(index=index, value=str(value)[:15]), self.assertRaises(ValueError):
+                with self.subTest(index=index, value=str(value)[:15]), self.assertRaises(error):
                     swisseph.mooncross_ut(*args)
         for flag in (capi.SEFLG_XYZ, capi.SEFLG_RADIANS):
             with self.subTest(flag=flag), self.assertRaises(ValueError):

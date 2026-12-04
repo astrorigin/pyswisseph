@@ -45,6 +45,8 @@ capi_swe_get_ayanamsa_ex(PyObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "di:swe_get_ayanamsa_ex", &tjd_et, &iflag))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd_et) < 0)
+        return NULL;
     code = swe_get_ayanamsa_ex(tjd_et, (int32) iflag, &ayanamsa, serr);
     return Py_BuildValue("idN", (int) code, ayanamsa, capi_decode_serr(serr));
 }

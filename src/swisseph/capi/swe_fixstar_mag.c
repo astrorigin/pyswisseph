@@ -55,6 +55,8 @@ capi_swe_fixstar_mag(PyObject *self, PyObject *args)
         PyErr_SetString(PyExc_ValueError, "star exceeds 2 * SE_MAX_STNAME UTF-8 bytes");
         return NULL;
     }
+    if (capi_check_star_number(input, length) < 0)
+        return NULL;
     memcpy(star, input, (size_t) length);
     ret = swe_fixstar_mag(star, &magnitude, serr);
     name = PyUnicode_DecodeUTF8(star, (Py_ssize_t) strlen(star), "surrogateescape");

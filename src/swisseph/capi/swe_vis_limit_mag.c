@@ -65,7 +65,9 @@ PyDoc_STRVAR(
     ":Raises OverflowError: If a numeric argument exceeds its C type range.\n"
     "\n"
     "Libswe may change tidal acceleration and the topocentric observer; these\n"
-    "changes persist, including after a later error."
+    "changes persist, including after a later error.\n\n"
+    "Dates outside the safe native range or non-finite array items raise\n"
+    "ValueError before reaching libswe.\n"
 );
 
 static PyObject *
@@ -84,9 +86,8 @@ capi_swe_vis_limit_mag(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "dOOOOi:swe_vis_limit_mag", &tjdut, &geo_obj,
                           &atm_obj, &obs_obj, &name_obj, &flags))
         return NULL;
-    if (capi_sequence_to_doubles(geo_obj, 3, geo, "swe_vis_limit_mag", "dgeo") < 0 ||
-        capi_sequence_to_doubles(atm_obj, 4, atm, "swe_vis_limit_mag", "datm") < 0 ||
-        capi_sequence_to_doubles(obs_obj, 6, obs, "swe_vis_limit_mag", "dobs") < 0)
+    if (capi_heliacal_arrays(geo_obj, atm_obj, obs_obj, geo, atm, obs, tjdut,
+                             "swe_vis_limit_mag") < 0)
         return NULL;
     encoded = PyUnicode_AsASCIIString(name_obj);
     if (encoded == NULL)
@@ -103,7 +104,7 @@ capi_swe_vis_limit_mag(PyObject *self, PyObject *args)
     memcpy(name, input, (size_t) length);
     name[length] = '\0';
     Py_DECREF(encoded);
-    if (capi_check_heliacal_number(name, (size_t) length) < 0)
+    if (capi_heliacal_asteroid_prefix(name, (size_t) length) < 0)
         return NULL;
     code = swe_vis_limit_mag(tjdut, geo, atm, obs, name, (int32) flags, details, serr);
     for (int i = 0; i < 3; i++) {

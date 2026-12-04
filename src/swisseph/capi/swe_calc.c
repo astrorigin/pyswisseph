@@ -64,7 +64,9 @@ PyDoc_STRVAR(
     "    ``xx`` to zero, and describes the error in ``serr``. The CAPI\n"
     "    wrapper preserves this result and does not translate it into an\n"
     "    exception.\n"
-    ":Rtype: tuple[int, tuple[float, float, float, float, float, float], str]"
+    ":Rtype: tuple[int, tuple[float, float, float, float, float, float], str]\n\n"
+    "Non-finite dates or dates outside the safe ephemeris calendar range\n"
+    "raise ValueError before reaching libswe.\n"
 );
 
 static PyObject *
@@ -85,6 +87,8 @@ capi_swe_calc(PyObject *self, PyObject *args)
             &iflag)) {
         return NULL;
     }
+    if (capi_check_ephemeris_jd(tjd_et) < 0)
+        return NULL;
 
     return_code = swe_calc(
         tjd_et,

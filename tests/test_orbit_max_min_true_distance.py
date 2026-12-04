@@ -74,7 +74,8 @@ class OrbitMaxMinTrueDistanceTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             capi.swe_orbit_max_min_true_distance(tjd_et=2451545, ipl=4, iflag=4)
         for value in (float("nan"), float("inf"), 10**1000):
-            with self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.assertRaises(error):
                 swisseph.orbit_max_min_true_distance(value, capi.SE_MARS)
         with self.assertRaises(TypeError):
             swisseph.orbit_max_min_true_distance("2451545", capi.SE_MARS)

@@ -53,7 +53,8 @@ class SolEclipseWhenLocTests(unittest.TestCase):
                           error.exception.attributes, error.exception.serr),
                          (-1, (2.0,) * 10, (3.0,) * 20, 'failure'))
         for date in (float('nan'), float('inf'), 1e200, 10**1000):
-            with self.subTest(date=date), self.assertRaises(ValueError):
+            error = OverflowError if date == 10**1000 else ValueError
+            with self.subTest(date=date), self.assertRaises(error):
                 swisseph.sol_eclipse_when_loc(date, (0, 0, 0))
         for site in ((0, 91, 0), (0, 0, 25001), (0, 0, -501), (float('nan'), 0, 0)):
             with self.subTest(site=site), self.assertRaises(ValueError):

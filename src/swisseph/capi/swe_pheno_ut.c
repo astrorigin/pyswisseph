@@ -54,6 +54,8 @@ capi_swe_pheno_ut(PyObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "dii:swe_pheno_ut", &tjd_ut, &ipl, &iflag))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd_ut) < 0)
+        return NULL;
     code = swe_pheno_ut(tjd_ut, (int32) ipl, (int32) iflag, attr, serr);
     values = PyTuple_New(20);
     if (values == NULL)

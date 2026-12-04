@@ -55,7 +55,9 @@ PyDoc_STRVAR(
     "\n"
     "Libswe may change tidal acceleration; this state change persists. An\n"
     "initial solar calculation message, even a fallback warning, produces\n"
-    "an error code before atmosphere and observer defaults are applied."
+    "an error code before atmosphere and observer defaults are applied.\n\n"
+    "Dates outside the safe native range or non-finite array items raise\n"
+    "ValueError before reaching libswe.\n"
 );
 
 static PyObject *
@@ -72,9 +74,8 @@ capi_swe_topo_arcus_visionis(PyObject *self, PyObject *args)
                           &geo_obj, &atm_obj, &obs_obj, &flags, &mag, &azi_obj, &alt_obj,
                           &azi_sun, &azi_moon, &alt_moon))
         return NULL;
-    if (capi_sequence_to_doubles(geo_obj, 3, geo, "swe_topo_arcus_visionis", "dgeo") < 0 ||
-        capi_sequence_to_doubles(atm_obj, 4, atm, "swe_topo_arcus_visionis", "datm") < 0 ||
-        capi_sequence_to_doubles(obs_obj, 6, obs, "swe_topo_arcus_visionis", "dobs") < 0)
+    if (capi_heliacal_arrays(geo_obj, atm_obj, obs_obj, geo, atm, obs, tjdut,
+                             "swe_topo_arcus_visionis") < 0)
         return NULL;
     code = swe_topo_arcus_visionis(tjdut, geo, atm, obs, (int32) flags, mag,
                               azi_obj, alt_obj, azi_sun, azi_moon, alt_moon, &arcus, serr);

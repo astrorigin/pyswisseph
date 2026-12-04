@@ -13,7 +13,7 @@ THIRTY_DEGREES = 30 * DEGREE
 class CsroundsecTests(unittest.TestCase):
 
     def test_accepts_largest_safe_value(self):
-        self.assertEqual(swisseph.csroundsec(2147483549), 2147483500)
+        self.assertEqual(swisseph.csroundsec(2147483597), 2147483600)
 
     def test_keeps_whole_arcsecond(self):
         self.assertEqual(swisseph.csroundsec(595900), 595900)
@@ -24,16 +24,16 @@ class CsroundsecTests(unittest.TestCase):
     def test_rejects_negative_value(self):
         with self.assertRaisesRegex(
             ValueError,
-            "centiseconds must be between 0 and 2147483549",
+            "centiseconds must not be negative",
         ):
             swisseph.csroundsec(-1)
 
     def test_rejects_unsafe_value(self):
         with self.assertRaisesRegex(
             ValueError,
-            "centiseconds must be between 0 and 2147483549",
+            "too large to round in centiseconds",
         ):
-            swisseph.csroundsec(2147483550)
+            swisseph.csroundsec(2147483598)
 
     def test_rejects_wrong_type(self):
         with self.assertRaisesRegex(

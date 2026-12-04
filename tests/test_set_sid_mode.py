@@ -59,7 +59,8 @@ assert capi.swe_get_ayanamsa(jd) == fagan
             call.assert_called_with(legacy.SIDM_LAHIRI, 2, 3)
         for field in ("t0", "ayan_t0"):
             for value in (float("nan"), float("inf"), -float("inf"), 10**1000):
-                with self.subTest(field=field), self.assertRaises(ValueError):
+                error = OverflowError if value == 10**1000 else ValueError
+                with self.subTest(field=field), self.assertRaises(error):
                     swisseph.set_sid_mode(0, **{field: value})
         with self.assertRaises(TypeError):
             swisseph.set_sid_mode(0, t0="1")

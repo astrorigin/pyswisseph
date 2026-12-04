@@ -73,6 +73,8 @@ capi_swe_lun_occult_where(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "diUi:swe_lun_occult_where",
                           &tjd_ut, &ipl, &input_obj, &ifl))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd_ut) < 0)
+        return NULL;
     input = PyUnicode_AsUTF8AndSize(input_obj, &length);
     if (input == NULL)
         return NULL;
@@ -84,6 +86,8 @@ capi_swe_lun_occult_where(PyObject *self, PyObject *args)
         PyErr_SetString(PyExc_ValueError, "starname exceeds 2 * SE_MAX_STNAME UTF-8 bytes");
         return NULL;
     }
+    if (capi_check_star_number(input, length) < 0)
+        return NULL;
     memcpy(star, input, (size_t) length);
     code = swe_lun_occult_where(tjd_ut, (int32) ipl, star, (int32) ifl,
                                 geopos, attr, serr);

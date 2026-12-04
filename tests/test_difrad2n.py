@@ -33,8 +33,9 @@ class Difrad2nTests(unittest.TestCase):
             self.assertTrue(math.isnan(function(1.7e308, -1.7e308)))
         for first, second in ((float("nan"), 0), (0, float("inf")),
                               (1.7e308, -1.7e308), (2**1024, 0)):
+            error = OverflowError if first == 2**1024 else ValueError
             with self.subTest(first=first, second=second):
-                with self.assertRaises(ValueError):
+                with self.assertRaises(error):
                     swisseph.difrad2n(first, second)
 
     def test_types(self):

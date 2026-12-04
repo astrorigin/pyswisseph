@@ -76,9 +76,10 @@ class UtcTimeZoneTests(unittest.TestCase):
                 swisseph.utc_time_zone(*args)
         for index in (5, 6):
             for value in (float('nan'), float('inf'), 10**1000):
+                error = OverflowError if value == 10**1000 else ValueError
                 args = [2000, 1, 1, 0, 0, 0, 0]
                 args[index] = value
-                with self.assertRaises(ValueError):
+                with self.assertRaises(error):
                     swisseph.utc_time_zone(*args)
         with self.assertRaises(TypeError):
             swisseph.utc_time_zone(2000, 1, 1, 0, 0, '0', 0)

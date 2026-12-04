@@ -69,7 +69,12 @@ PyDoc_STRVAR(
     "\n"
     "At high latitudes or for circumpolar stars, some events may be missed.\n"
     "After the altitude check, libswe sets its topocentric position and may\n"
-    "change tidal acceleration. Those changes persist after a later error."
+    "change tidal acceleration. Those changes persist after a later error.\n\n"
+    "Dates outside the safe native range or non-finite array items raise\n"
+    "ValueError before reaching libswe.\n"
+    "Event identifiers outside 1 through 6, and numbered asteroids on the\n"
+    "visibility-limit path for morning first and evening last, also raise\n"
+    "ValueError.\n"
 );
 
 static PyObject *
@@ -91,9 +96,12 @@ capi_swe_heliacal_ut(PyObject *self, PyObject *args)
                           &tjd_start, &geo_obj, &atm_obj, &obs_obj, &name_obj,
                           &event_type, &helflag))
         return NULL;
-    if (capi_sequence_to_doubles(geo_obj, 3, dgeo, "swe_heliacal_ut", "dgeo") < 0 ||
-        capi_sequence_to_doubles(atm_obj, 4, datm, "swe_heliacal_ut", "datm") < 0 ||
-        capi_sequence_to_doubles(obs_obj, 6, dobs, "swe_heliacal_ut", "dobs") < 0)
+    if (capi_check_range(event_type >= SE_HELIACAL_RISING &&
+                         event_type <= SE_ACRONYCHAL_SETTING,
+                         "event_type must be between 1 and 6") < 0)
+        return NULL;
+    if (capi_heliacal_arrays(geo_obj, atm_obj, obs_obj, dgeo, datm, dobs, tjd_start,
+                             "swe_heliacal_ut") < 0)
         return NULL;
     ascii = PyUnicode_AsASCIIString(name_obj);
     if (ascii == NULL)
@@ -113,7 +121,12 @@ capi_swe_heliacal_ut(PyObject *self, PyObject *args)
             strchr(" -,", name[prefix_length]) != NULL) &&
            name[prefix_length] != '\0')
         prefix_length++;
-    if (capi_check_heliacal_number(name, prefix_length) < 0) {
+    int asteroid = capi_heliacal_asteroid_prefix(name, prefix_length);
+    if (asteroid < 0 ||
+        capi_check_range(!asteroid || event_type > SE_HELIACAL_SETTING ||
+                         (helflag & SE_HELFLAG_AVKIND),
+                         "the visibility-limit search cannot safely "
+                         "handle numbered asteroids") < 0) {
         Py_DECREF(ascii);
         return NULL;
     }

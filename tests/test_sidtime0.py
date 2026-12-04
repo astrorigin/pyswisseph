@@ -33,9 +33,10 @@ class Sidtime0Tests(unittest.TestCase):
     def test_validation(self):
         for index in range(3):
             for value in (float("nan"), float("inf"), -float("inf"), 10**1000):
+                error = OverflowError if value == 10**1000 else ValueError
                 args = [2451545.0, 23.4, 0.0]
                 args[index] = value
-                with self.subTest(index=index, value=str(value)[:15]), self.assertRaises(ValueError):
+                with self.subTest(index=index, value=str(value)[:15]), self.assertRaises(error):
                     swisseph.sidtime0(*args)
         with self.assertRaises(TypeError):
             swisseph.sidtime0(2451545, "23.4", 0)

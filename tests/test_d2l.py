@@ -37,7 +37,7 @@ class D2lTests(unittest.TestCase):
             swisseph.d2l(2147483647.5)
 
     def test_rejects_huge_integer(self):
-        with self.assertRaisesRegex(ValueError, "value must be finite"):
+        with self.assertRaises(OverflowError):
             swisseph.d2l(2**1024)
 
     def test_rejects_non_finite_value(self):

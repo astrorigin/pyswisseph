@@ -59,11 +59,12 @@ class TopoArcusVisionisTests(unittest.TestCase):
             with self.subTest(site=site), self.assertRaises(ValueError):
                 swisseph.topo_arcus_visionis(self.jd, site, *self.scalars)
         for value in (float('nan'), float('inf'), 10**1000):
-            with self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.assertRaises(error):
                 swisseph.topo_arcus_visionis(value, self.site, *self.scalars)
-            with self.assertRaises(ValueError):
+            with self.assertRaises(error):
                 swisseph.topo_arcus_visionis(self.jd, self.site, value, *self.scalars[1:])
-            with self.assertRaises(ValueError):
+            with self.assertRaises(error):
                 swisseph.topo_arcus_visionis(self.jd, self.site, *self.scalars,
                                               atmosphere=(value, 0, 0, 0))
         with self.assertRaises(TypeError):

@@ -43,7 +43,9 @@ PyDoc_STRVAR(capi_swe_fixstar2_doc,
     ":Raises TypeError: If argument types are incompatible.\n"
     ":Raises ValueError: If *star* contains NUL or exceeds the UTF-8 byte\n"
     "    limit.\n"
-    ":Raises OverflowError: If a numeric conversion overflows."
+    ":Raises OverflowError: If a numeric conversion overflows.\n\n"
+    "Non-finite dates or dates outside the safe ephemeris calendar range\n"
+    "raise ValueError before reaching libswe.\n"
 );
 
 static PyObject *
@@ -59,6 +61,8 @@ capi_swe_fixstar2(PyObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "Udi:swe_fixstar2", &input_object, &tjd_et, &iflag))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd_et) < 0)
+        return NULL;
     input = PyUnicode_AsUTF8AndSize(input_object, &length);
     if (input == NULL)
         return NULL;
@@ -70,6 +74,8 @@ capi_swe_fixstar2(PyObject *self, PyObject *args)
         PyErr_SetString(PyExc_ValueError, "star exceeds 2 * SE_MAX_STNAME UTF-8 bytes");
         return NULL;
     }
+    if (capi_check_star_number(input, length) < 0)
+        return NULL;
     memcpy(star, input, (size_t) length);
     ret = swe_fixstar2(star, tjd_et, (int32) iflag, xx, serr);
     name = PyUnicode_DecodeUTF8(star, (Py_ssize_t) strlen(star), "surrogateescape");

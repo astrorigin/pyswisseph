@@ -62,6 +62,8 @@ capi_swe_nod_aps_ut(PyObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "diii:swe_nod_aps_ut", &tjd_ut, &ipl, &iflag, &method))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd_ut) < 0)
+        return NULL;
     code = swe_nod_aps_ut(tjd_ut, (int32) ipl, (int32) iflag, (int32) method,
                       values[0], values[1], values[2], values[3], serr);
     for (int i = 0; i < 4; i++) {

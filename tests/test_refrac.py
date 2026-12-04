@@ -39,9 +39,10 @@ class RefracTests(unittest.TestCase):
         for index, invalid in ((0, -91), (0, 91), (1, -1), (2, -273),
                                (2, -300), (0, float("nan")), (1, float("inf")),
                                (2, 10**1000)):
+            error = OverflowError if invalid == 10**1000 else ValueError
             args = [10, 1010, 10, capi.SE_TRUE_TO_APP]
             args[index] = invalid
-            with self.subTest(index=index, value=str(invalid)[:15]), self.assertRaises(ValueError):
+            with self.subTest(index=index, value=str(invalid)[:15]), self.assertRaises(error):
                 swisseph.refrac(*args)
         with self.assertRaises(TypeError):
             swisseph.refrac("10", 1010, 10, capi.SE_TRUE_TO_APP)

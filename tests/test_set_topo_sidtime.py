@@ -43,7 +43,8 @@ assert capi.swe_calc_ut(*args)[0] < 0
             call.assert_called_with(8, 47, 0.0)
         for position in ((0, 91, 0), (0, -91, 0), (float("nan"), 0, 0),
                          (0, 0, float("inf")), (10**1000, 0, 0)):
-            with self.subTest(position=str(position)[:25]), self.assertRaises(ValueError):
+            error = OverflowError if position[0] == 10**1000 else ValueError
+            with self.subTest(position=str(position)[:25]), self.assertRaises(error):
                 swisseph.set_topo(*position)
         with self.assertRaises(TypeError):
             swisseph.set_topo("8", 47)
@@ -76,7 +77,8 @@ assert capi.swe_sidtime(jd) == before
 
     def test_sidtime_validation(self):
         for jd in (float("nan"), float("inf"), -float("inf"), 10**1000):
-            with self.assertRaises(ValueError):
+            error = OverflowError if jd == 10**1000 else ValueError
+            with self.assertRaises(error):
                 swisseph.sidtime(jd)
         with self.assertRaises(TypeError):
             swisseph.sidtime("2451545")

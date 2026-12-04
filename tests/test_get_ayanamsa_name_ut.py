@@ -64,7 +64,8 @@ print(json.dumps([capi.swe_get_ayanamsa_ut(jd),
 
     def test_invalid_arguments(self):
         for value in (float("nan"), float("inf"), float("-inf"), 2**1024):
-            with self.subTest(value=value), self.assertRaises(ValueError):
+            error = OverflowError if value == 2**1024 else ValueError
+            with self.subTest(value=value), self.assertRaises(error):
                 swisseph.get_ayanamsa_ut(value)
         for function in (capi.swe_get_ayanamsa_ut, swisseph.get_ayanamsa_ut,
                          legacy.get_ayanamsa_ut):

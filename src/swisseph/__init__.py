@@ -26,6 +26,18 @@ import re as _re
 
 from . import capi as _capi
 from . import constants as constants
+from ._validation import (
+    _check_latitude,
+    _exact_items,
+    _finite_float,
+    _geopos_items,
+    _indexed_items,
+    _integer,
+    _iterable_items,
+    _latin1_char,
+    _real_float,
+    _require_positional,
+)
 
 
 __version__ = 20261129
@@ -180,18 +192,29 @@ class SwissEphemerisError(RuntimeError):
         return type(self), (self.function, self.return_code, self.xx, self.serr), self.__dict__
 
 
-def _finite_horizon_input(value, name):
-    if isinstance(value, (str, bytes, bytearray)):
-        raise TypeError(f"{name} must be a real number")
-    try:
-        value = float(value)
-    except (TypeError, ValueError):
-        raise TypeError(f"{name} must be a real number") from None
-    except OverflowError:
-        raise ValueError(f"{name} must be finite") from None
-    if not _math.isfinite(value):
-        raise ValueError(f"{name} must be finite")
-    return value
+def _eclipse_geopos(geopos) -> tuple[float, float, float]:
+    values = []
+    for value in _geopos_items(geopos):
+        value = _finite_float(value, "geopos coordinates", plural=True)
+        values.append(value)
+    longitude, latitude, altitude = values
+    _check_latitude(latitude, "geographic latitude")
+    if not -500 <= altitude <= 25000:
+        raise ValueError("altitude must be between -500 and 25000 meters")
+    return longitude, latitude, altitude
+
+
+def _heliacal_inputs(geopos, atmosphere, observer, *, check_altitude=False):
+    longitude, latitude, altitude = _geopos_items(geopos)
+    atmosphere = _indexed_items(atmosphere, "atmosphere", 4)
+    observer = _indexed_items(observer, "observer", 6)
+    latitude = _real_float(latitude, "latitude must be a real number")
+    _check_latitude(latitude, "latitude")
+    if check_altitude:
+        altitude = _real_float(altitude, "altitude must be a real number")
+        if not -500 <= altitude <= 25000:
+            raise ValueError("altitude must be between -500 and 25000 meters")
+    return (longitude, latitude, altitude), atmosphere, observer
 
 
 def _validate_astro_models(models: str, *, allow_listing: bool = False) -> None:
@@ -199,7 +222,7 @@ def _validate_astro_models(models: str, *, allow_listing: bool = False) -> None:
         raise TypeError("models must be a string")
     if len(models.encode("ascii")) > 255:
         raise ValueError("models must contain at most 255 ASCII bytes")
-    if models == "":
+    if models == "" or (allow_listing and models == "+"):
         return
 
     selection = models.removesuffix("+") if allow_listing else models
@@ -281,8 +304,8 @@ def azalt(
     :Rtype: tuple[float, float, float]
     :Raises TypeError: If *geopos* or *xin* is not a sequence, or a value
         required for validation is not numeric.
-    :Raises ValueError: If a numeric input is non-finite or exceeds the
-        C double range, or if *calc_flag*, a sequence length, a latitude, a
+    :Raises ValueError: If a numeric input is non-finite, or if *calc_flag*,
+        a sequence length, a latitude, a
         declination, or *atpress* is invalid.
     """
     calc_flag = _operator.index(calc_flag)
@@ -294,33 +317,24 @@ def azalt(
             "calc_flag must be constants.SE_ECL2HOR or constants.SE_EQU2HOR"
         )
 
-    try:
-        geopos = tuple(geopos)
-    except TypeError:
-        raise TypeError("geopos must be a sequence") from None
-    if len(geopos) != 3:
-        raise ValueError("geopos must contain exactly 3 items")
-    geopos = tuple(_finite_horizon_input(value, f"geopos[{index}]")
+    geopos = _exact_items(geopos, "geopos", 3)
+    geopos = tuple(_finite_float(value, f"geopos[{index}]")
                    for index, value in enumerate(geopos))
-    if not -90 <= geopos[1] <= 90:
-        raise ValueError("geopos[1] must be between -90 and 90 degrees")
+    _check_latitude(geopos[1], "geopos[1]")
 
-    try:
-        xin = tuple(xin)
-    except TypeError:
-        raise TypeError("xin must be a sequence") from None
+    xin = _iterable_items(xin, "xin")
     if len(xin) not in (2, 3):
         raise ValueError("xin must contain 2 or 3 items")
-    xin = tuple(_finite_horizon_input(value, f"xin[{index}]")
+    xin = tuple(_finite_float(value, f"xin[{index}]")
                 for index, value in enumerate(xin))
     if not -90 <= xin[1] <= 90:
         raise ValueError("xin[1] must be between -90 and 90 degrees")
     if len(xin) == 2:
         xin += (0.0,)
 
-    tjd_ut = _finite_horizon_input(tjd_ut, "tjd_ut")
-    atpress = _finite_horizon_input(atpress, "atpress")
-    attemp = _finite_horizon_input(attemp, "attemp")
+    tjd_ut = _finite_float(tjd_ut, "tjd_ut")
+    atpress = _finite_float(atpress, "atpress")
+    attemp = _finite_float(attemp, "attemp")
     if atpress < 0:
         raise ValueError("atpress must be greater than or equal to zero")
 
@@ -384,8 +398,8 @@ def azalt_rev(
     :Rtype: tuple[float, float]
     :Raises TypeError: If *geopos* is not a sequence, or a value required
         for validation is not numeric.
-    :Raises ValueError: If a numeric input is non-finite or exceeds the C
-        double range, or if *calc_flag*, the length or latitude of *geopos*,
+    :Raises ValueError: If a numeric input is non-finite, or if *calc_flag*,
+        the length or latitude of *geopos*,
         or *true_altitude* is invalid.
 
     This function is not the exact inverse of :func:`swisseph.azalt` when an
@@ -401,20 +415,14 @@ def azalt_rev(
             "calc_flag must be constants.SE_HOR2ECL or constants.SE_HOR2EQU"
         )
 
-    try:
-        geopos = tuple(geopos)
-    except TypeError:
-        raise TypeError("geopos must be a sequence") from None
-    if len(geopos) != 3:
-        raise ValueError("geopos must contain exactly 3 items")
-    geopos = tuple(_finite_horizon_input(value, f"geopos[{index}]")
+    geopos = _exact_items(geopos, "geopos", 3)
+    geopos = tuple(_finite_float(value, f"geopos[{index}]")
                    for index, value in enumerate(geopos))
-    if not -90 <= geopos[1] <= 90:
-        raise ValueError("geopos[1] must be between -90 and 90 degrees")
+    _check_latitude(geopos[1], "geopos[1]")
 
-    tjd_ut = _finite_horizon_input(tjd_ut, "tjd_ut")
-    azimuth = _finite_horizon_input(azimuth, "azimuth")
-    true_altitude = _finite_horizon_input(true_altitude, "true_altitude")
+    tjd_ut = _finite_float(tjd_ut, "tjd_ut")
+    azimuth = _finite_float(azimuth, "azimuth")
+    true_altitude = _finite_float(true_altitude, "true_altitude")
     if not -90 <= true_altitude <= 90:
         raise ValueError("true_altitude must be between -90 and 90 degrees")
 
@@ -482,6 +490,9 @@ def calc(
     :Raises SwissEphemerisError: If libswe returns a negative code. The
         exception preserves the code, all six output values, and the exact
         error message.
+
+    CAPI rejects non-finite dates and dates outside the safe calendar
+    range for ephemeris calculations with ValueError.
     """
     return_code, xx, serr = _capi.swe_calc(tjd_et, body, flags)
     if return_code < 0:
@@ -557,6 +568,9 @@ def calc_pctr(
         ephemeris cannot provide the required barycentric positions. The
         exception preserves the code, all six output values, and the exact
         error message.
+
+    CAPI rejects non-finite dates and dates outside the safe calendar
+    range for ephemeris calculations with ValueError.
     """
     return_code, xx, serr = _capi.swe_calc_pctr(
         tjd_et,
@@ -626,6 +640,9 @@ def calc_ut(
     :Raises SwissEphemerisError: If libswe returns a negative code. The
         exception preserves the code, all six output values, and the exact
         error message.
+
+    CAPI rejects non-finite dates and dates outside the safe calendar
+    range for ephemeris calculations with ValueError.
     """
     return_code, xx, serr = _capi.swe_calc_ut(tjd_ut, body, flags)
     if return_code < 0:
@@ -688,12 +705,7 @@ def cotrans(coordinates, obliquity: float) -> tuple:
     :Raises ValueError: If *coordinates* does not contain exactly three
         items.
     """
-    try:
-        coordinates = tuple(coordinates)
-    except TypeError:
-        raise TypeError("coordinates must be a sequence") from None
-    if len(coordinates) != 3:
-        raise ValueError("coordinates must contain exactly 3 items")
+    coordinates = _exact_items(coordinates, "coordinates", 3)
 
     return _capi.swe_cotrans(coordinates, obliquity)
 
@@ -733,12 +745,7 @@ def cotrans_sp(coordinates, obliquity: float) -> tuple:
         *obliquity* cannot be converted to a C double.
     :Raises ValueError: If *coordinates* does not contain exactly six items.
     """
-    try:
-        coordinates = tuple(coordinates)
-    except TypeError:
-        raise TypeError("coordinates must be a sequence") from None
-    if len(coordinates) != 6:
-        raise ValueError("coordinates must contain exactly 6 items")
+    coordinates = _exact_items(coordinates, "coordinates", 6)
 
     return _capi.swe_cotrans_sp(coordinates, obliquity)
 
@@ -762,10 +769,7 @@ def cs2degstr(centiseconds: int) -> str:
     :Raises ValueError: If *centiseconds* is negative or greater than the
         largest signed 32-bit integer accepted by libswe.
     """
-    try:
-        centiseconds = _operator.index(centiseconds)
-    except TypeError:
-        raise TypeError("centiseconds must be an integer") from None
+    centiseconds = _integer(centiseconds, "centiseconds")
     if not 0 <= centiseconds <= 2**31 - 1:
         raise ValueError("centiseconds must be between 0 and 2147483647")
 
@@ -783,7 +787,7 @@ def cs2lonlatstr(
         negative_marker="-"
 
     :Param int centiseconds: Signed longitude or latitude in centiseconds of
-        arc, in the range -2147483647 through 2147483647. Libswe formats the
+        arc, in the range -2147483597 through 2147483597. Libswe formats the
         absolute magnitude, rounded to the nearest whole arcsecond, and uses
         the sign only to select a marker. Degrees are reduced to the range 0
         through 999. The value -2147483648 is excluded because its absolute
@@ -803,35 +807,14 @@ def cs2lonlatstr(
     :Raises TypeError: If *centiseconds* is not an integer or does not
         provide Python's integer index protocol, or if a marker is not a
         string.
+    :Raises OverflowError: If *centiseconds* exceeds the C integer range.
     :Raises ValueError: If *centiseconds* is outside the supported range, or
         if a marker is not exactly one Latin-1 character.
     """
-    try:
-        centiseconds = _operator.index(centiseconds)
-    except TypeError:
-        raise TypeError("centiseconds must be an integer") from None
-    if not -(2**31) + 1 <= centiseconds <= 2**31 - 1:
-        raise ValueError(
-            "centiseconds must be between -2147483647 and 2147483647"
-        )
+    centiseconds = _integer(centiseconds, "centiseconds")
 
-    if not isinstance(positive_marker, str):
-        raise TypeError("positive_marker must be a string")
-    if len(positive_marker) != 1:
-        raise ValueError("positive_marker must contain exactly one character")
-    try:
-        positive_marker_bytes = positive_marker.encode("latin-1")
-    except UnicodeEncodeError:
-        raise ValueError("positive_marker must be a Latin-1 character") from None
-
-    if not isinstance(negative_marker, str):
-        raise TypeError("negative_marker must be a string")
-    if len(negative_marker) != 1:
-        raise ValueError("negative_marker must contain exactly one character")
-    try:
-        negative_marker_bytes = negative_marker.encode("latin-1")
-    except UnicodeEncodeError:
-        raise ValueError("negative_marker must be a Latin-1 character") from None
+    positive_marker_bytes = _latin1_char(positive_marker, "positive_marker")
+    negative_marker_bytes = _latin1_char(negative_marker, "negative_marker")
 
     return _capi.swe_cs2lonlatstr(
         centiseconds,
@@ -873,19 +856,13 @@ def cs2timestr(
     :Raises ValueError: If *centiseconds* is outside the supported range, or
         if *separator* is not exactly one Latin-1 character.
     """
-    try:
-        centiseconds = _operator.index(centiseconds)
-    except TypeError:
-        raise TypeError("centiseconds must be an integer") from None
+    centiseconds = _integer(centiseconds, "centiseconds")
     if not 0 <= centiseconds <= 2**31 - 51:
         raise ValueError("centiseconds must be between 0 and 2147483597")
 
-    if not isinstance(separator, str):
-        raise TypeError("separator must be a string")
-    if len(separator) != 1:
-        raise ValueError("separator must contain exactly one character")
+    separator_bytes = _latin1_char(separator, "separator")
     try:
-        separator_value = separator.encode("latin-1")[0]
+        separator_value = separator_bytes[0]
     except UnicodeEncodeError:
         raise ValueError("separator must be a Latin-1 character") from None
 
@@ -918,10 +895,7 @@ def csnorm(centiseconds: int) -> int:
     :Raises ValueError: If *centiseconds* is outside the signed 32-bit range
         accepted by libswe.
     """
-    try:
-        centiseconds = _operator.index(centiseconds)
-    except TypeError:
-        raise TypeError("centiseconds must be an integer") from None
+    centiseconds = _integer(centiseconds, "centiseconds")
     if not -(2**31) <= centiseconds <= 2**31 - 1:
         raise ValueError(
             "centiseconds must be between -2147483648 and 2147483647"
@@ -936,7 +910,7 @@ def csroundsec(centiseconds: int) -> int:
     :Args: int centiseconds
 
     :Param int centiseconds: Non-negative angle in centiseconds of arc, in
-        the range 0 through 2147483549. One centisecond of arc is 1/100 of
+        the range 0 through 2147483597. One centisecond of arc is 1/100 of
         an arcsecond. The upper bound ensures that both libswe's addition of
         50 centiseconds and its rounded result remain representable as
         signed 32-bit integers.
@@ -949,15 +923,13 @@ def csroundsec(centiseconds: int) -> int:
     :Rtype: int
     :Raises TypeError: If *centiseconds* is not an integer or does not
         provide Python's integer index protocol.
+    :Raises OverflowError: If *centiseconds* exceeds the C integer range.
     :Raises ValueError: If *centiseconds* is negative or exceeds the largest
         value that libswe can round without signed 32-bit overflow.
     """
-    try:
-        centiseconds = _operator.index(centiseconds)
-    except TypeError:
-        raise TypeError("centiseconds must be an integer") from None
-    if not 0 <= centiseconds <= 2147483549:
-        raise ValueError("centiseconds must be between 0 and 2147483549")
+    centiseconds = _integer(centiseconds, "centiseconds")
+    if centiseconds < 0:
+        raise ValueError("centiseconds must not be negative")
 
     return _capi.swe_csroundsec(centiseconds)
 
@@ -980,17 +952,7 @@ def d2l(value: float) -> int:
     :Raises ValueError: If *value* is NaN, infinite, or outside the range
         that libswe can convert safely to a signed 32-bit integer.
     """
-    if isinstance(value, (str, bytes, bytearray)):
-        raise TypeError("value must be a real number")
-    try:
-        value = float(value)
-    except TypeError:
-        raise TypeError("value must be a real number") from None
-    except (OverflowError, ValueError):
-        raise ValueError(
-            "value must be finite and strictly between "
-            "-2147483647.5 and 2147483647.5"
-        ) from None
+    value = _real_float(value, "value must be a real number")
 
     if not _math.isfinite(value) or not -2147483647.5 < value < 2147483647.5:
         raise ValueError(
@@ -1038,21 +1000,9 @@ def date_conversion(
         two supported calendar constants.
     :Raises OverflowError: If a date component does not fit in a C ``int``.
     """
-    if isinstance(hour, (str, bytes, bytearray)):
-        raise TypeError("hour must be a real number")
-    try:
-        hour = float(hour)
-    except (TypeError, ValueError):
-        raise TypeError("hour must be a real number") from None
-    except OverflowError:
-        raise ValueError("hour must be finite") from None
-    if not _math.isfinite(hour):
-        raise ValueError("hour must be finite")
+    hour = _finite_float(hour, "hour")
 
-    try:
-        cal = _operator.index(cal)
-    except TypeError:
-        raise TypeError("cal must be an integer") from None
+    cal = _integer(cal, "cal")
     if cal not in (constants.SE_JUL_CAL, constants.SE_GREG_CAL):
         raise ValueError(
             "cal must be constants.SE_JUL_CAL or constants.SE_GREG_CAL"
@@ -1090,17 +1040,7 @@ def day_of_week(julian_day: float) -> int:
     :Raises ValueError: If *julian_day* is not finite or lies outside the
         range that libswe can process without undefined integer conversion.
     """
-    if isinstance(julian_day, (str, bytes, bytearray)):
-        raise TypeError("julian_day must be a real number")
-    try:
-        julian_day = float(julian_day)
-    except (TypeError, ValueError):
-        raise TypeError("julian_day must be a real number") from None
-    except OverflowError:
-        raise ValueError(
-            "julian_day must be finite and between -2145050364.5 inclusive "
-            "and 2149916931.5 exclusive"
-        ) from None
+    julian_day = _real_float(julian_day, "julian_day must be a real number")
 
     if (
         not _math.isfinite(julian_day)
@@ -1137,16 +1077,7 @@ def deg_midp(start: float, end: float) -> float:
     """
     values = []
     for name, value in (("start", start), ("end", end)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
 
     start, end = values
@@ -1169,16 +1100,7 @@ def degnorm(angle: float) -> float:
         real C ``double``.
     :Raises ValueError: If *angle* is NaN or infinite.
     """
-    if isinstance(angle, (str, bytes, bytearray)):
-        raise TypeError("angle must be a real number")
-    try:
-        angle = float(angle)
-    except (TypeError, ValueError):
-        raise TypeError("angle must be a real number") from None
-    except OverflowError:
-        raise ValueError("angle must be finite") from None
-    if not _math.isfinite(angle):
-        raise ValueError("angle must be finite")
+    angle = _finite_float(angle, "angle")
 
     return _capi.swe_degnorm(angle)
 
@@ -1219,16 +1141,7 @@ def deltat(julian_day_ut: float) -> float:
     and access to libswe's warning or error message, prefer
     :func:`swisseph.deltat_ex` once that interface is available.
     """
-    if isinstance(julian_day_ut, (str, bytes, bytearray)):
-        raise TypeError("julian_day_ut must be a real number")
-    try:
-        julian_day_ut = float(julian_day_ut)
-    except (TypeError, ValueError):
-        raise TypeError("julian_day_ut must be a real number") from None
-    except OverflowError:
-        raise ValueError("julian_day_ut must be finite") from None
-    if not _math.isfinite(julian_day_ut):
-        raise ValueError("julian_day_ut must be finite")
+    julian_day_ut = _finite_float(julian_day_ut, "julian_day_ut")
 
     return _capi.swe_deltat(julian_day_ut)
 
@@ -1272,21 +1185,9 @@ def deltat_ex(julian_day_ut: float, ephemeris_flag: int) -> tuple:
     still return a Delta T value together with a diagnostic message. Moshier
     does not require external ephemeris files for this calculation.
     """
-    if isinstance(julian_day_ut, (str, bytes, bytearray)):
-        raise TypeError("julian_day_ut must be a real number")
-    try:
-        julian_day_ut = float(julian_day_ut)
-    except (TypeError, ValueError):
-        raise TypeError("julian_day_ut must be a real number") from None
-    except OverflowError:
-        raise ValueError("julian_day_ut must be finite") from None
-    if not _math.isfinite(julian_day_ut):
-        raise ValueError("julian_day_ut must be finite")
+    julian_day_ut = _finite_float(julian_day_ut, "julian_day_ut")
 
-    try:
-        ephemeris_flag = _operator.index(ephemeris_flag)
-    except TypeError:
-        raise TypeError("ephemeris_flag must be an integer") from None
+    ephemeris_flag = _integer(ephemeris_flag, "ephemeris_flag")
     if ephemeris_flag not in (
         constants.SEFLG_JPLEPH,
         constants.SEFLG_SWIEPH,
@@ -1323,14 +1224,8 @@ def difcs2n(first: int, second: int) -> int:
         prevents overflow in the current libswe C implementation before it
         normalizes the difference.
     """
-    try:
-        first = _operator.index(first)
-    except TypeError:
-        raise TypeError("first must be an integer") from None
-    try:
-        second = _operator.index(second)
-    except TypeError:
-        raise TypeError("second must be an integer") from None
+    first = _integer(first, "first")
+    second = _integer(second, "second")
 
     lower_bound = -(2**31)
     upper_bound = 2**31 - 1
@@ -1368,14 +1263,8 @@ def difcsn(first: int, second: int) -> int:
         prevents overflow in the current libswe C implementation before it
         normalizes the difference.
     """
-    try:
-        first = _operator.index(first)
-    except TypeError:
-        raise TypeError("first must be an integer") from None
-    try:
-        second = _operator.index(second)
-    except TypeError:
-        raise TypeError("second must be an integer") from None
+    first = _integer(first, "first")
+    second = _integer(second, "second")
 
     lower_bound = -(2**31)
     upper_bound = 2**31 - 1
@@ -1410,27 +1299,9 @@ def difdeg2n(first: float, second: float) -> float:
     :Raises ValueError: If either input is NaN or infinite, or if their
         difference cannot be represented as a finite C ``double``.
     """
-    if isinstance(first, (str, bytes, bytearray)):
-        raise TypeError("first must be a real number")
-    try:
-        first = float(first)
-    except (TypeError, ValueError):
-        raise TypeError("first must be a real number") from None
-    except OverflowError:
-        raise ValueError("first must be finite") from None
-    if not _math.isfinite(first):
-        raise ValueError("first must be finite")
+    first = _finite_float(first, "first")
 
-    if isinstance(second, (str, bytes, bytearray)):
-        raise TypeError("second must be a real number")
-    try:
-        second = float(second)
-    except (TypeError, ValueError):
-        raise TypeError("second must be a real number") from None
-    except OverflowError:
-        raise ValueError("second must be finite") from None
-    if not _math.isfinite(second):
-        raise ValueError("second must be finite")
+    second = _finite_float(second, "second")
 
     if not _math.isfinite(first - second):
         raise ValueError("first - second must be finite")
@@ -1456,27 +1327,9 @@ def difdegn(first: float, second: float) -> float:
     :Raises ValueError: If either argument is not finite or their difference
         cannot be represented as a finite C ``double``.
     """
-    if isinstance(first, (str, bytes, bytearray)):
-        raise TypeError("first must be a real number")
-    try:
-        first = float(first)
-    except (TypeError, ValueError):
-        raise TypeError("first must be a real number") from None
-    except OverflowError:
-        raise ValueError("first must be finite") from None
-    if not _math.isfinite(first):
-        raise ValueError("first must be finite")
+    first = _finite_float(first, "first")
 
-    if isinstance(second, (str, bytes, bytearray)):
-        raise TypeError("second must be a real number")
-    try:
-        second = float(second)
-    except (TypeError, ValueError):
-        raise TypeError("second must be a real number") from None
-    except OverflowError:
-        raise ValueError("second must be finite") from None
-    if not _math.isfinite(second):
-        raise ValueError("second must be finite")
+    second = _finite_float(second, "second")
 
     if not _math.isfinite(first - second):
         raise ValueError("first - second must be finite")
@@ -1503,27 +1356,9 @@ def difrad2n(first: float, second: float) -> float:
     :Raises ValueError: If either argument is not finite or their difference
         cannot be represented as a finite C ``double``.
     """
-    if isinstance(first, (str, bytes, bytearray)):
-        raise TypeError("first must be a real number")
-    try:
-        first = float(first)
-    except (TypeError, ValueError):
-        raise TypeError("first must be a real number") from None
-    except OverflowError:
-        raise ValueError("first must be finite") from None
-    if not _math.isfinite(first):
-        raise ValueError("first must be finite")
+    first = _finite_float(first, "first")
 
-    if isinstance(second, (str, bytes, bytearray)):
-        raise TypeError("second must be a real number")
-    try:
-        second = float(second)
-    except (TypeError, ValueError):
-        raise TypeError("second must be a real number") from None
-    except OverflowError:
-        raise ValueError("second must be finite") from None
-    if not _math.isfinite(second):
-        raise ValueError("second must be finite")
+    second = _finite_float(second, "second")
 
     if not _math.isfinite(first - second):
         raise ValueError("first - second must be finite")
@@ -1581,6 +1416,9 @@ def fixstar(
     :Raises ValueError: If *star* contains NUL or exceeds the CAPI byte
         limit.
     :Raises OverflowError: If conversion to a C numeric type overflows.
+
+    CAPI rejects non-finite dates and dates outside the safe calendar
+    range for ephemeris calculations with ValueError.
     """
     return_code, star_name, xx, serr = _capi.swe_fixstar(star, tjd_et, flags)
     if return_code < 0:
@@ -1641,6 +1479,9 @@ def fixstar2(
     :Raises ValueError: If *star* contains NUL or exceeds the CAPI byte
         limit.
     :Raises OverflowError: If conversion to a C numeric type overflows.
+
+    CAPI rejects non-finite dates and dates outside the safe calendar
+    range for ephemeris calculations with ValueError.
     """
     return_code, star_name, xx, serr = _capi.swe_fixstar2(star, tjd_et, flags)
     if return_code < 0:
@@ -1742,6 +1583,9 @@ def fixstar2_ut(
     :Raises ValueError: If *star* contains NUL or exceeds the CAPI byte
         limit.
     :Raises OverflowError: If conversion to a C numeric type overflows.
+
+    CAPI rejects non-finite dates and dates outside the safe calendar
+    range for ephemeris calculations with ValueError.
     """
     return_code, star_name, xx, serr = _capi.swe_fixstar2_ut(star, tjd_ut, flags)
     if return_code < 0:
@@ -1841,6 +1685,9 @@ def fixstar_ut(
     :Raises ValueError: If *star* contains NUL or exceeds the CAPI byte
         limit.
     :Raises OverflowError: If conversion to a C numeric type overflows.
+
+    CAPI rejects non-finite dates and dates outside the safe calendar
+    range for ephemeris calculations with ValueError.
     """
     return_code, star_name, xx, serr = _capi.swe_fixstar_ut(star, tjd_ut, flags)
     if return_code < 0:
@@ -1950,7 +1797,8 @@ def get_astro_models(
         JPL Horizons, JPL Horizons approximation and sidereal time, in that
         order. Zero selects the default for a model. Numeric fields must be
         known model numbers. Append ``+`` to a version or numeric list
-        to request the list of all available models.
+        to request the list of all available models. A selection of
+        ``"+"`` lists all models and keeps the current selection.
     :Type models: str or None
     :Param int flags: Keyword-only ephemeris and JPL Horizons flag mask,
         default ``SEFLG_SWIEPH``. It affects the description and may affect
@@ -1992,8 +1840,7 @@ def get_ayanamsa(tjd_et: float) -> float:
     :Rtype: float
     :Raises TypeError: If *tjd_et* is textual or cannot be converted to a
         real C double.
-    :Raises ValueError: If *tjd_et* is NaN, infinite, or too large to
-        convert to a finite C double.
+    :Raises ValueError: If *tjd_et* is NaN or infinite.
 
     This older function guesses the ephemeris from libswe state and provides
     no status code or warning message. The extended ayanamsha functions
@@ -2001,16 +1848,7 @@ def get_ayanamsa(tjd_et: float) -> float:
     planetary positions, libswe recommends using :func:`swisseph.calc` or
     :func:`swisseph.calc_ut` with the sidereal flag directly.
     """
-    if isinstance(tjd_et, (str, bytes, bytearray)):
-        raise TypeError("tjd_et must be a real number")
-    try:
-        tjd_et = float(tjd_et)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_et must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_et must be finite") from None
-    if not _math.isfinite(tjd_et):
-        raise ValueError("tjd_et must be finite")
+    tjd_et = _finite_float(tjd_et, "tjd_et")
     return _capi.swe_get_ayanamsa(tjd_et)
 
 
@@ -2037,10 +1875,8 @@ def get_ayanamsa_ex(tjd_et: float, flags: int = constants.SEFLG_SWIEPH) -> tuple
         ``xx`` as a one-item tuple, and the exact message in ``serr``.
     :Raises TypeError: If *tjd_et* is textual or cannot be converted to a
         real C double, or *flags* is not an integer.
-    :Raises ValueError: If *tjd_et* is NaN, infinite or too large to convert
-        to a finite C double.
-    :Raises OverflowError: If *flags* does not fit in a signed 32-bit
-        integer.
+    :Raises ValueError: If *tjd_et* is NaN or infinite.
+    :Raises OverflowError: If a numeric argument exceeds its C type.
 
     Libswe uses the configured sidereal mode, or Fagan/Bradley by default.
     This TT function does not itself require Delta T. For true star-based
@@ -2049,16 +1885,7 @@ def get_ayanamsa_ex(tjd_et: float, flags: int = constants.SEFLG_SWIEPH) -> tuple
     calculations requiring external files. For sidereal planetary positions,
     libswe recommends using calc or calc_ut with the sidereal flag directly.
     """
-    if isinstance(tjd_et, (str, bytes, bytearray)):
-        raise TypeError("tjd_et must be a real number")
-    try:
-        tjd_et = float(tjd_et)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_et must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_et must be finite") from None
-    if not _math.isfinite(tjd_et):
-        raise ValueError("tjd_et must be finite")
+    tjd_et = _finite_float(tjd_et, "tjd_et")
     return_code, ayanamsa, serr = _capi.swe_get_ayanamsa_ex(tjd_et, flags)
     if return_code < 0:
         raise SwissEphemerisError("get_ayanamsa_ex", return_code, (ayanamsa,), serr)
@@ -2089,10 +1916,8 @@ def get_ayanamsa_ex_ut(tjd_ut: float, flags: int = constants.SEFLG_SWIEPH) -> tu
         as a one-item tuple, and the exact message in ``serr``.
     :Raises TypeError: If *tjd_ut* is textual or cannot be converted to a
         real C double, or *flags* is not an integer.
-    :Raises ValueError: If *tjd_ut* is NaN, infinite or too large to convert
-        to a finite C double.
-    :Raises OverflowError: If *flags* does not fit in a signed 32-bit
-        integer.
+    :Raises ValueError: If *tjd_ut* is NaN or infinite.
+    :Raises OverflowError: If a numeric argument exceeds its C type.
 
     Libswe uses the configured sidereal mode, or Fagan/Bradley by default.
     It calculates Delta T for the selected ephemeris and can recalculate it
@@ -2101,16 +1926,7 @@ def get_ayanamsa_ex_ut(tjd_ut: float, flags: int = constants.SEFLG_SWIEPH) -> tu
     sidereal planetary positions, libswe recommends calc_ut with the
     sidereal flag.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_ut must be finite") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
+    tjd_ut = _finite_float(tjd_ut, "tjd_ut")
     return_code, ayanamsa, serr = _capi.swe_get_ayanamsa_ex_ut(tjd_ut, flags)
     if return_code < 0:
         raise SwissEphemerisError("get_ayanamsa_ex_ut", return_code, (ayanamsa,), serr)
@@ -2151,24 +1967,14 @@ def get_ayanamsa_ut(tjd_ut: float) -> float:
     :Rtype: float
     :Raises TypeError: If *tjd_ut* is textual or cannot be converted to a
         real C double.
-    :Raises ValueError: If *tjd_ut* is NaN, infinite, or too large to
-        convert to a finite C double.
+    :Raises ValueError: If *tjd_ut* is NaN or infinite.
 
     This older function guesses the ephemeris from libswe state for Delta T
     and provides no return code or warning message. The extended UT function
     allows explicit ephemeris selection and reports errors. For sidereal
     planetary positions, libswe recommends calc_ut with the sidereal flag.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_ut must be finite") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
+    tjd_ut = _finite_float(tjd_ut, "tjd_ut")
     return _capi.swe_get_ayanamsa_ut(tjd_ut)
 
 
@@ -2300,8 +2106,8 @@ def get_orbital_elements(
         ``xx`` and the exact message in ``serr``.
     :Raises TypeError: If *tjd_et* is textual or cannot be converted to a
         real C double, or *body* or *flags* is not an integer.
-    :Raises ValueError: If *tjd_et* is not finite or exceeds the range of a
-        finite C double.
+    :Raises ValueError: If *tjd_et* is outside the safe ephemeris calendar
+        range.
     :Raises OverflowError: If *body* or *flags* does not fit in a C int.
 
     The elements assume an unperturbed two-body orbit. The Moon is strongly
@@ -2312,16 +2118,7 @@ def get_orbital_elements(
     Libswe provides swe_nod_aps and swe_nod_aps_ut for ecliptic positions
     of nodes and apsides.
     """
-    if isinstance(tjd_et, (str, bytes, bytearray)):
-        raise TypeError("tjd_et must be a real number")
-    try:
-        tjd_et = float(tjd_et)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_et must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_et must be finite") from None
-    if not _math.isfinite(tjd_et):
-        raise ValueError("tjd_et must be finite")
+    tjd_et = _finite_float(tjd_et, "tjd_et")
 
     return_code, elements, message = _capi.swe_get_orbital_elements(
         tjd_et, body, flags
@@ -2450,8 +2247,9 @@ def heliacal_angle(
         ``return_code`` and ``serr``.
     :Raises TypeError: If an argument has an incompatible type or a sequence
         is too short.
-    :Raises ValueError: If a number is non-finite, latitude is outside
-        [-90, 90] or altitude is outside [-500, 25000] meters.
+    :Raises ValueError: If a number is non-finite, the date is outside the
+        safe native range, latitude is outside [-90, 90], or altitude is
+        outside [-500, 25000] meters.
     :Raises OverflowError: If an argument exceeds its C type range.
 
     Libswe may change tidal acceleration; the change persists after the
@@ -2461,46 +2259,11 @@ def heliacal_angle(
     for name, value in (("tjd_ut", tjd_ut), ("magnitude", magnitude),
                         ("object_azimuth", object_azimuth), ("sun_azimuth", sun_azimuth),
                         ("moon_azimuth", moon_azimuth), ("moon_altitude", moon_altitude)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
-    arrays = []
-    for name, sequence, length in (("geopos", geopos, 3),
-                                   ("atmosphere", atmosphere, 4),
-                                   ("observer", observer, 6)):
-        try:
-            if len(sequence) < length:
-                raise TypeError
-            items = tuple(sequence[i] for i in range(length))
-        except (TypeError, KeyError, IndexError):
-            raise TypeError("%s must be a sequence of at least %d items" % (name, length)) from None
-        converted = []
-        for value in items:
-            if isinstance(value, (str, bytes, bytearray)):
-                raise TypeError("%s items must be real numbers" % name)
-            try:
-                value = float(value)
-            except (TypeError, ValueError):
-                raise TypeError("%s items must be real numbers" % name) from None
-            except OverflowError:
-                raise ValueError("%s items must be finite" % name) from None
-            if not _math.isfinite(value):
-                raise ValueError("%s items must be finite" % name)
-            converted.append(value)
-        arrays.append(tuple(converted))
-    geo, atm, obs = arrays
-    if not -90 <= geo[1] <= 90:
-        raise ValueError("latitude must be between -90 and 90 degrees")
-    if not -500 <= geo[2] <= 25000:
-        raise ValueError("altitude must be between -500 and 25000 meters")
+    geo, atm, obs = _heliacal_inputs(
+        geopos, atmosphere, observer, check_altitude=True
+    )
     code, angles, atm_out, obs_out, message = _capi.swe_heliacal_angle(
         values[0], geo, atm, obs, flags, *values[1:]
     )
@@ -2540,6 +2303,7 @@ def heliacal_pheno_ut(
     :Param int event_type: ``SE_HELIACAL_RISING`` for morning first,
         ``SE_HELIACAL_SETTING`` for evening last, ``SE_EVENING_FIRST`` or
         ``SE_MORNING_LAST``. The last two apply to Mercury, Venus and Moon.
+        Integer event identifiers outside 1 through 4 are rejected.
     :Param atmosphere: Keyword-only sequence of at least four numbers.
         Pressure in mbar (hPa), temperature in degrees Celsius, relative
         humidity in percent, and atmospheric visibility. Visibility at least
@@ -2598,8 +2362,9 @@ def heliacal_pheno_ut(
         ``serr``, and post-call values in ``atmosphere`` and ``observer``.
     :Raises TypeError: If an argument has an incompatible type or a sequence
         is too short.
-    :Raises ValueError: If *tjd_ut* is non-finite or too large for a finite
-        C double, or *objectname* contains NUL.
+    :Raises ValueError: If the date or a numeric array item is non-finite,
+        the date is outside the safe native range, the latitude or event
+        identifier is invalid, or *objectname* contains NUL.
     :Raises OverflowError: If an integer or sequence item exceeds its C
         range.
     :Raises UnicodeEncodeError: If *objectname* contains non-ASCII
@@ -2610,16 +2375,11 @@ def heliacal_pheno_ut(
     position to *geopos* and may change its tidal acceleration. Those
     changes persist, including if a later calculation fails.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_ut must be finite") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
+    tjd_ut = _real_float(tjd_ut, "tjd_ut must be a real number")
+    geopos, atmosphere, observer = _heliacal_inputs(geopos, atmosphere, observer)
+    event_type = _integer(event_type, "event_type")
+    if not constants.SE_HELIACAL_RISING <= event_type <= constants.SE_MORNING_LAST:
+        raise ValueError("event_type must be between 1 and 4")
 
     code, details, atmosphere_out, observer_out, message = (
         _capi.swe_heliacal_pheno_ut(
@@ -2665,6 +2425,9 @@ def heliacal_ut(
         ``SE_MORNING_LAST``. The last two ordinarily apply to Mercury, Venus
         and the Moon. Acronychal events are available with arcus visionis
         methods. Libswe checks object and event combinations.
+        Only event identifiers 1 through 6 are accepted. Numbered
+        asteroids are unsafe with the visibility-limit method for
+        morning first and evening last.
     :Param atmosphere: Keyword-only sequence of at least four numbers.
         Pressure in mbar (hPa), temperature in degrees Celsius, relative
         humidity in percent, and atmospheric visibility. Visibility at least
@@ -2704,8 +2467,10 @@ def heliacal_ut(
         ``observer``.
     :Raises TypeError: If an argument has an incompatible type or a sequence
         is too short.
-    :Raises ValueError: If *tjd_start* is non-finite or too large for a
-        finite C double, or *objectname* contains NUL.
+    :Raises ValueError: If the date or a numeric array item is non-finite,
+        the date is outside the safe native range, the latitude or event
+        identifier is invalid, or *objectname* contains NUL or specifies a
+        numbered asteroid for an unsafe search method.
     :Raises OverflowError: If an integer or sequence item exceeds its C
         range.
     :Raises UnicodeEncodeError: If *objectname* contains non-ASCII
@@ -2717,16 +2482,8 @@ def heliacal_ut(
     *geopos* and may change its tidal acceleration. Those changes persist,
     including if a later calculation fails.
     """
-    if isinstance(tjd_start, (str, bytes, bytearray)):
-        raise TypeError("tjd_start must be a real number")
-    try:
-        tjd_start = float(tjd_start)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_start must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_start must be finite") from None
-    if not _math.isfinite(tjd_start):
-        raise ValueError("tjd_start must be finite")
+    tjd_start = _real_float(tjd_start, "tjd_start must be a real number")
+    geopos, atmosphere, observer = _heliacal_inputs(geopos, atmosphere, observer)
 
     code, dates, atmosphere_out, observer_out, message = _capi.swe_heliacal_ut(
         tjd_start, geopos, atmosphere, observer, objectname, event_type, flags
@@ -2776,32 +2533,17 @@ def helio_cross(
         one-item tuple, and the original message in ``serr``.
     :Raises TypeError: If a number cannot be converted to its C type, or
         *backwards* is not a bool.
-    :Raises ValueError: If *longitude* or *tjd_et* is non-finite or too
-        large for a finite C double, or *flags* includes an incompatible
+    :Raises ValueError: If *longitude* or *tjd_et* is non-finite, the date
+        is outside the
+        safe ephemeris range, or *flags* includes an incompatible
         coordinate, unit or barycentric flag.
     :Raises OverflowError: If *body* or *flags* exceeds the C integer range.
 
     Libswe iterates without a fixed iteration limit. A forward search can
     return the starting time itself if it is already at the crossing.
     """
-    for name, value in (("longitude", longitude), ("tjd_et", tjd_et)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
-        if name == "longitude":
-            longitude = value
-        else:
-            tjd_et = value
     flags = _operator.index(flags)
-    if flags & (constants.SEFLG_XYZ | constants.SEFLG_EQUATORIAL |
-                constants.SEFLG_RADIANS | constants.SEFLG_BARYCTR):
+    if flags & constants.SEFLG_EQUATORIAL:
         raise ValueError("flags must request heliocentric ecliptic longitude in degrees")
     if not isinstance(backwards, bool):
         raise TypeError("backwards must be a bool")
@@ -2849,32 +2591,17 @@ def helio_cross_ut(
         one-item tuple, and the original message in ``serr``.
     :Raises TypeError: If a number cannot be converted to its C type, or
         *backwards* is not a bool.
-    :Raises ValueError: If *longitude* or *tjd_ut* is non-finite or too
-        large for a finite C double, or *flags* includes an incompatible
+    :Raises ValueError: If *longitude* or *tjd_ut* is non-finite, the date
+        is outside the
+        safe ephemeris range, or *flags* includes an incompatible
         coordinate, unit or barycentric flag.
     :Raises OverflowError: If *body* or *flags* exceeds the C integer range.
 
     Libswe iterates without a fixed iteration limit. A forward search can
     return the starting time itself if it is already at the crossing.
     """
-    for name, value in (("longitude", longitude), ("tjd_ut", tjd_ut)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
-        if name == "longitude":
-            longitude = value
-        else:
-            tjd_ut = value
     flags = _operator.index(flags)
-    if flags & (constants.SEFLG_XYZ | constants.SEFLG_EQUATORIAL |
-                constants.SEFLG_RADIANS | constants.SEFLG_BARYCTR):
+    if flags & constants.SEFLG_EQUATORIAL:
         raise ValueError("flags must request heliocentric ecliptic longitude in degrees")
     if not isinstance(backwards, bool):
         raise TypeError("backwards must be a bool")
@@ -2959,6 +2686,7 @@ def house_pos(armc: float, geolat: float, eps: float, objcoord, hsys: str = "P")
     consult the Swiss Ephemeris documentation.
     """
     house_name(hsys)
+    _require_positional(objcoord, "objcoord")
     try:
         if len(objcoord) < 2:
             raise TypeError("objcoord must contain at least two items")
@@ -2967,18 +2695,10 @@ def house_pos(armc: float, geolat: float, eps: float, objcoord, hsys: str = "P")
         raise TypeError("objcoord must be a sequence of at least two items") from None
     values = []
     for value in (armc, geolat, eps, *coordinates):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("angles and coordinates must be real numbers")
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("angles and coordinates must be real numbers") from None
-        if not _math.isfinite(value):
-            raise ValueError("angles and coordinates must be finite")
+        value = _finite_float(value, "angles and coordinates", plural=True)
         values.append(value)
     armc, geolat, eps, longitude, latitude = values
-    if not -90 <= geolat <= 90:
-        raise ValueError("geolat must be between -90 and 90 degrees")
+    _check_latitude(geolat, "geolat")
     return _capi.swe_house_pos(armc, geolat, eps, ord(hsys), (longitude, latitude))
 
 
@@ -3030,18 +2750,10 @@ def houses(
     house_name(hsys)
     values = []
     for value in (tjd_ut, geolat, geolon):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("time and geographic coordinates must be real numbers")
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("time and geographic coordinates must be real numbers") from None
-        if not _math.isfinite(value):
-            raise ValueError("time and geographic coordinates must be finite")
+        value = _finite_float(value, "time and geographic coordinates", plural=True)
         values.append(value)
     tjd_ut, geolat, geolon = values
-    if not -90 <= geolat <= 90:
-        raise ValueError("geolat must be between -90 and 90 degrees")
+    _check_latitude(geolat, "geolat")
     code, cusps, ascmc = _capi.swe_houses(tjd_ut, geolat, geolon, ord(hsys))
     return code, cusps[1:], ascmc
 
@@ -3107,18 +2819,10 @@ def houses_armc(
         sun_declination = 0.0
     values = []
     for value in (armc, geolat, eps, sun_declination):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("angles must be real numbers")
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("angles must be real numbers") from None
-        if not _math.isfinite(value):
-            raise ValueError("angles must be finite")
+        value = _finite_float(value, "angles", plural=True)
         values.append(value)
     armc, geolat, eps, sun_declination = values
-    if not -90 <= geolat <= 90:
-        raise ValueError("geolat must be between -90 and 90 degrees")
+    _check_latitude(geolat, "geolat")
     if hsys in ("I", "i") and not (-24 <= sun_declination <= 24 or sun_declination == 99):
         raise ValueError("sun_declination must be between -24 and 24 degrees or 99")
     initial = (0.0,) * 9 + (sun_declination,)
@@ -3193,18 +2897,10 @@ def houses_armc_ex2(
         sun_declination = 0.0
     values = []
     for value in (armc, geolat, eps, sun_declination):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("angles must be real numbers")
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("angles must be real numbers") from None
-        if not _math.isfinite(value):
-            raise ValueError("angles must be finite")
+        value = _finite_float(value, "angles", plural=True)
         values.append(value)
     armc, geolat, eps, sun_declination = values
-    if not -90 <= geolat <= 90:
-        raise ValueError("geolat must be between -90 and 90 degrees")
+    _check_latitude(geolat, "geolat")
     if hsys in ("I", "i") and not (-24 <= sun_declination <= 24 or sun_declination == 99):
         raise ValueError("sun_declination must be between -24 and 24 degrees or 99")
     initial = (0.0,) * 9 + (sun_declination,)
@@ -3252,18 +2948,10 @@ def houses_ex(
     house_name(hsys)
     values = []
     for value in (tjd_ut, geolat, geolon):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("time and geographic coordinates must be real numbers")
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("time and geographic coordinates must be real numbers") from None
-        if not _math.isfinite(value):
-            raise ValueError("time and geographic coordinates must be finite")
+        value = _finite_float(value, "time and geographic coordinates", plural=True)
         values.append(value)
     tjd_ut, geolat, geolon = values
-    if not -90 <= geolat <= 90:
-        raise ValueError("geolat must be between -90 and 90 degrees")
+    _check_latitude(geolat, "geolat")
     code, cusps, ascmc = _capi.swe_houses_ex(tjd_ut, flags, geolat, geolon, ord(hsys))
     return code, cusps[1:], ascmc
 
@@ -3311,18 +2999,10 @@ def houses_ex2(
     house_name(hsys)
     values = []
     for value in (tjd_ut, geolat, geolon):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("time and geographic coordinates must be real numbers")
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("time and geographic coordinates must be real numbers") from None
-        if not _math.isfinite(value):
-            raise ValueError("time and geographic coordinates must be finite")
+        value = _finite_float(value, "time and geographic coordinates", plural=True)
         values.append(value)
     tjd_ut, geolat, geolon = values
-    if not -90 <= geolat <= 90:
-        raise ValueError("geolat must be between -90 and 90 degrees")
+    _check_latitude(geolat, "geolat")
     code, cusps, ascmc, cusp_speed, ascmc_speed, message = _capi.swe_houses_ex2(
         tjd_ut, flags, geolat, geolon, ord(hsys)
     )
@@ -3354,14 +3034,7 @@ def jdet_to_utc(tjd_et: float, cal: int = constants.SE_GREG_CAL) -> tuple:
     table is insufficient. Known leap seconds are built in; additional
     entries can be supplied through seleapsec.txt in the ephemeris path.
     """
-    if isinstance(tjd_et, (str, bytes, bytearray)):
-        raise TypeError("tjd_et must be a real number")
-    try:
-        tjd_et = float(tjd_et)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_et must be a real number") from None
-    if not _math.isfinite(tjd_et):
-        raise ValueError("tjd_et must be finite")
+    tjd_et = _finite_float(tjd_et, "tjd_et")
     cal = _operator.index(cal)
     if cal not in (constants.SE_GREG_CAL, constants.SE_JUL_CAL):
         raise ValueError("cal must be SE_GREG_CAL or SE_JUL_CAL")
@@ -3392,14 +3065,7 @@ def jdut1_to_utc(tjd_ut: float, cal: int = constants.SE_GREG_CAL) -> tuple:
     table is insufficient. Known leap seconds are built in; additional
     entries can be supplied through seleapsec.txt in the ephemeris path.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
+    tjd_ut = _finite_float(tjd_ut, "tjd_ut")
     cal = _operator.index(cal)
     if cal not in (constants.SE_GREG_CAL, constants.SE_JUL_CAL):
         raise ValueError("cal must be SE_GREG_CAL or SE_JUL_CAL")
@@ -3421,20 +3087,22 @@ def julday(
     :Param int year: Calendar year.
     :Param int month: Calendar month.
     :Param int day: Calendar day.
-    :Param float hour: Time of day expressed as decimal hours.
+    :Param float hour: Finite time of day expressed as decimal hours.
     :Param int cal: Calendar system, either
         :data:`swisseph.constants.SE_GREG_CAL` for the Gregorian calendar or
         :data:`swisseph.constants.SE_JUL_CAL` for the Julian calendar.
     :Return: The Julian day number.
     :Rtype: float
-    :Raises ValueError: If *cal* is neither ``SE_GREG_CAL`` nor
-        ``SE_JUL_CAL``.
+    :Raises ValueError: If *hour* is non-finite or *cal* is not one
+        of the two calendar constants.
     """
+    cal = _integer(cal, "cal")
     if cal not in (constants.SE_JUL_CAL, constants.SE_GREG_CAL):
         raise ValueError(
             "cal must be constants.SE_JUL_CAL or constants.SE_GREG_CAL"
         )
 
+    hour = _finite_float(hour, "hour")
     return _capi.swe_julday(year, month, day, hour, cal)
 
 
@@ -3467,14 +3135,7 @@ def lat_to_lmt(tjd_lat: float, geolon: float) -> tuple:
     """
     values = []
     for value in (tjd_lat, geolon):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("time and longitude must be real numbers")
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("time and longitude must be real numbers") from None
-        if not _math.isfinite(value):
-            raise ValueError("time and longitude must be finite")
+        value = _finite_float(value, "time and longitude", plural=True)
         values.append(value)
     code, result, message = _capi.swe_lat_to_lmt(*values)
     if code < 0:
@@ -3511,14 +3172,7 @@ def lmt_to_lat(tjd_lmt: float, geolon: float) -> tuple:
     """
     values = []
     for value in (tjd_lmt, geolon):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("time and longitude must be real numbers")
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("time and longitude must be real numbers") from None
-        if not _math.isfinite(value):
-            raise ValueError("time and longitude must be finite")
+        value = _finite_float(value, "time and longitude", plural=True)
         values.append(value)
     code, result, message = _capi.swe_lmt_to_lat(*values)
     if code < 0:
@@ -3582,37 +3236,9 @@ def lun_eclipse_how(
     supplied, libswe sets the current topocentric position and does not
     restore it, including if a later calculation fails.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
+    tjd_ut = _finite_float(tjd_ut, "tjd_ut")
     if geopos is not None:
-        try:
-            if len(geopos) < 3:
-                raise TypeError
-            coordinates = (geopos[0], geopos[1], geopos[2])
-        except (TypeError, KeyError, IndexError):
-            raise TypeError("geopos must be a sequence of at least three items") from None
-        values = []
-        for value in coordinates:
-            if isinstance(value, (str, bytes, bytearray)):
-                raise TypeError("geopos coordinates must be real numbers")
-            try:
-                value = float(value)
-            except (TypeError, ValueError):
-                raise TypeError("geopos coordinates must be real numbers") from None
-            if not _math.isfinite(value):
-                raise ValueError("geopos coordinates must be finite")
-            values.append(value)
-        if not -90 <= values[1] <= 90:
-            raise ValueError("geographic latitude must be between -90 and 90 degrees")
-        if not -500 <= values[2] <= 25000:
-            raise ValueError("altitude must be between -500 and 25000 meters")
-        geopos = tuple(values)
+        geopos = _eclipse_geopos(geopos)
     code, attributes, message = _capi.swe_lun_eclipse_how(tjd_ut, flags, geopos)
     if code < 0:
         raise SwissEphemerisError("lun_eclipse_how", code, attributes, message)
@@ -3633,6 +3259,7 @@ def lun_eclipse_when(
 
     :Param float tjd_start: Finite starting Julian day in Universal Time
         (UT).
+        CAPI checks the derived signed integer lunation index.
     :Param int flags: Keyword-only ephemeris flag mask, default
         ``SEFLG_SWIEPH``. Libswe retains the ephemeris selection bits.
     :Param int eclipse_type: Keyword-only mask selecting ``SE_ECL_TOTAL``,
@@ -3665,14 +3292,7 @@ def lun_eclipse_when(
     Libswe can update its tidal acceleration and report ephemeris fallback
     warnings. This search is global and does not test visibility at a site.
     """
-    if isinstance(tjd_start, (str, bytes, bytearray)):
-        raise TypeError("tjd_start must be a real number")
-    try:
-        tjd_start = float(tjd_start)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_start must be a real number") from None
-    if not _math.isfinite(tjd_start):
-        raise ValueError("tjd_start must be finite")
+    tjd_start = _real_float(tjd_start, "tjd_start must be a real number")
     eclipse_type = _operator.index(eclipse_type)
     allowed = constants.SE_ECL_TOTAL | constants.SE_ECL_PARTIAL | constants.SE_ECL_PENUMBRAL
     if eclipse_type < 0 or eclipse_type & ~allowed:
@@ -3701,6 +3321,7 @@ def lun_eclipse_when_loc(
 
     :Param float tjd_start: Finite starting Julian day in Universal Time
         (UT).
+        CAPI checks the derived signed integer lunation index.
     :Param geopos: Sequence of at least three finite values: geographic
         longitude in degrees east positive, latitude in degrees north
         positive from -90 through 90, and altitude in meters above sea level
@@ -3747,39 +3368,12 @@ def lun_eclipse_when_loc(
     Libswe sets its topocentric position during the search and may change
     tidal acceleration. These changes persist, including on a later error.
     """
-    if isinstance(tjd_start, (str, bytes, bytearray)):
-        raise TypeError("tjd_start must be a real number")
-    try:
-        tjd_start = float(tjd_start)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_start must be a real number") from None
-    if not _math.isfinite(tjd_start):
-        raise ValueError("tjd_start must be finite")
-    try:
-        if len(geopos) < 3:
-            raise TypeError
-        coordinates = (geopos[0], geopos[1], geopos[2])
-    except (TypeError, KeyError, IndexError):
-        raise TypeError("geopos must be a sequence of at least three items") from None
-    values = []
-    for value in coordinates:
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("geopos coordinates must be real numbers")
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("geopos coordinates must be real numbers") from None
-        if not _math.isfinite(value):
-            raise ValueError("geopos coordinates must be finite")
-        values.append(value)
-    if not -90 <= values[1] <= 90:
-        raise ValueError("geographic latitude must be between -90 and 90 degrees")
-    if not -500 <= values[2] <= 25000:
-        raise ValueError("altitude must be between -500 and 25000 meters")
+    tjd_start = _real_float(tjd_start, "tjd_start must be a real number")
+    geopos = _eclipse_geopos(geopos)
     if not isinstance(backwards, bool):
         raise TypeError("backwards must be a bool")
     code, times, attributes, message = _capi.swe_lun_eclipse_when_loc(
-        tjd_start, flags, tuple(values), int(backwards)
+        tjd_start, flags, geopos, int(backwards)
     )
     if code < 0:
         error = SwissEphemerisError("lun_eclipse_when_loc", code, times, message)
@@ -3814,7 +3408,9 @@ def lun_occult_when_glob(
     :Param int eclipse_type: Keyword-only combination of ``SE_ECL_TOTAL``,
         ``SE_ECL_PARTIAL``, ``SE_ECL_ANNULAR``, ``SE_ECL_ANNULAR_TOTAL``,
         ``SE_ECL_CENTRAL`` and ``SE_ECL_NONCENTRAL``. Zero searches any
-        type. Libswe reports incompatible combinations.
+        type. Libswe reports incompatible combinations, and may add
+        centrality bits to the requested mask. Check the result flags
+        for the centrality of the event found.
     :Param bool backwards: Keyword-only direction, False forward by default.
     :Param bool one_try: Keyword-only choice to examine a single
         conjunction, default False. Libswe receives ``SE_ECL_ONE_TRY`` in
@@ -3847,14 +3443,7 @@ def lun_occult_when_glob(
     A search without one_try may be long or reach the end of available
     ephemerides. Libswe may update its tidal acceleration and other state.
     """
-    if isinstance(tjd_start, (str, bytes, bytearray)):
-        raise TypeError("tjd_start must be a real number")
-    try:
-        tjd_start = float(tjd_start)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_start must be a real number") from None
-    if not _math.isfinite(tjd_start):
-        raise ValueError("tjd_start must be finite")
+    tjd_start = _finite_float(tjd_start, "tjd_start")
     if isinstance(body, str):
         if not body:
             raise ValueError("body must not be an empty star name")
@@ -3952,46 +3541,19 @@ def lun_occult_when_loc(
     Libswe sets its topocentric position and may change tidal acceleration;
     these changes persist, including after a later error.
     """
-    if isinstance(tjd_start, (str, bytes, bytearray)):
-        raise TypeError("tjd_start must be a real number")
-    try:
-        tjd_start = float(tjd_start)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_start must be a real number") from None
-    if not _math.isfinite(tjd_start):
-        raise ValueError("tjd_start must be finite")
+    tjd_start = _finite_float(tjd_start, "tjd_start")
     if isinstance(body, str):
         if not body:
             raise ValueError("body must not be an empty star name")
         ipl, star = 0, body
     else:
         ipl, star = _operator.index(body), ""
-    try:
-        if len(geopos) < 3:
-            raise TypeError
-        coordinates = (geopos[0], geopos[1], geopos[2])
-    except (TypeError, KeyError, IndexError):
-        raise TypeError("geopos must be a sequence of at least three items") from None
-    values = []
-    for value in coordinates:
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("geopos coordinates must be real numbers")
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("geopos coordinates must be real numbers") from None
-        if not _math.isfinite(value):
-            raise ValueError("geopos coordinates must be finite")
-        values.append(value)
-    if not -90 <= values[1] <= 90:
-        raise ValueError("geographic latitude must be between -90 and 90 degrees")
-    if not -500 <= values[2] <= 25000:
-        raise ValueError("altitude must be between -500 and 25000 meters")
+    geopos = _eclipse_geopos(geopos)
     if not isinstance(backwards, bool) or not isinstance(one_try, bool):
         raise TypeError("backwards and one_try must be bools")
     direction = int(backwards) | (constants.SE_ECL_ONE_TRY if one_try else 0)
     code, star_out, times, attributes, message = _capi.swe_lun_occult_when_loc(
-        tjd_start, ipl, star, flags, tuple(values), direction
+        tjd_start, ipl, star, flags, geopos, direction
     )
     star_out = star_out if star else None
     if code < 0:
@@ -4060,14 +3622,7 @@ def lun_occult_where(
     Libswe sets its topocentric position and may change tidal acceleration;
     these changes persist, including after a later error.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
+    tjd_ut = _finite_float(tjd_ut, "tjd_ut")
     if isinstance(body, str):
         if not body:
             raise ValueError("body must not be an empty star name")
@@ -4105,6 +3660,8 @@ def mooncross(
         Sidereal calculations use the configured sidereal mode. Libswe adds
         ``SEFLG_SPEED``; Cartesian and radian flags are rejected because the
         search uses angular coordinates and speed in degrees.
+        Heliocentric and barycentric flags are incompatible with this
+        search.
     :Return: ``(jd_cross, message)``: the crossing Julian day in TT and the
         original libswe warning or an empty string. Libswe documents a
         precision of one milliarcsecond in the returned angular position.
@@ -4114,30 +3671,12 @@ def mooncross(
         its ``return_code`` is the synthetic value -1 because libswe does
         not return a separate status code.
     :Raises TypeError: If an argument cannot be converted to its C type.
-    :Raises ValueError: If longitude or tjd_et is non-finite or too large
-        for a finite C double, or flags request Cartesian or radian
-        coordinates.
+    :Raises ValueError: If an angle or date is non-finite, the date is
+        outside the safe ephemeris range, or the flags are incompatible.
     :Raises OverflowError: If flags exceeds its C integer range.
 
     Libswe iterates without a fixed iteration limit.
     """
-    values = []
-    for name, value in (("longitude", longitude), ("tjd_et", tjd_et)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
-        values.append(value)
-    longitude, tjd_et = values
-    flags = _operator.index(flags)
-    if flags & (constants.SEFLG_XYZ | constants.SEFLG_RADIANS):
-        raise ValueError("flags must request angular coordinates in degrees")
     crossing, message = _capi.swe_mooncross(longitude, tjd_et, flags)
     if crossing < tjd_et:
         raise SwissEphemerisError("mooncross", -1, (crossing,), message)
@@ -4158,6 +3697,8 @@ def mooncross_node(tjd_et: float, *, flags: int = constants.SEFLG_SWIEPH) -> tup
         the configured sidereal mode. Libswe adds ``SEFLG_SPEED``.
         Equatorial, Cartesian and radian flags are rejected: the search uses
         ecliptic longitude, latitude and speed in degrees.
+        Heliocentric and barycentric flags are incompatible with this
+        search.
     :Return: ``(jd_cross, longitude, latitude, message)``. The crossing is a
         Julian day in TT. Longitude and latitude give the Moon's ecliptic
         position in degrees, with latitude within one milliarcsecond of
@@ -4168,8 +3709,8 @@ def mooncross_node(tjd_et: float, *, flags: int = constants.SEFLG_SWIEPH) -> tup
         message in ``serr``. Its ``return_code`` is the synthetic value -1:
         libswe does not return a separate status code.
     :Raises TypeError: If an argument cannot be converted to its C type.
-    :Raises ValueError: If tjd_et is non-finite or too large for a finite C
-        double, or flags request equatorial, Cartesian or radian
+    :Raises ValueError: If tjd_et is non-finite, or flags request
+        equatorial, Cartesian or radian
         coordinates.
     :Raises OverflowError: If flags exceeds its C integer range.
 
@@ -4177,19 +3718,8 @@ def mooncross_node(tjd_et: float, *, flags: int = constants.SEFLG_SWIEPH) -> tup
     day later, then refines a sign change. Its loops have no fixed iteration
     limit.
     """
-    if isinstance(tjd_et, (str, bytes, bytearray)):
-        raise TypeError("tjd_et must be a real number")
-    try:
-        tjd_et = float(tjd_et)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_et must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_et must be finite") from None
-    if not _math.isfinite(tjd_et):
-        raise ValueError("tjd_et must be finite")
     flags = _operator.index(flags)
-    if flags & (constants.SEFLG_EQUATORIAL | constants.SEFLG_XYZ |
-                constants.SEFLG_RADIANS):
+    if flags & constants.SEFLG_EQUATORIAL:
         raise ValueError("flags must request ecliptic coordinates in degrees")
     crossing, longitude, latitude, message = _capi.swe_mooncross_node(tjd_et, flags)
     if crossing < tjd_et:
@@ -4212,6 +3742,8 @@ def mooncross_node_ut(tjd_ut: float, *, flags: int = constants.SEFLG_SWIEPH) -> 
         the configured sidereal mode. Libswe adds ``SEFLG_SPEED``.
         Equatorial, Cartesian and radian flags are rejected: the search uses
         ecliptic longitude, latitude and speed in degrees.
+        Heliocentric and barycentric flags are incompatible with this
+        search.
     :Return: ``(jd_cross, longitude, latitude, message)``. The crossing is a
         Julian day in UT. Longitude and latitude give the Moon's ecliptic
         position in degrees, with latitude within one milliarcsecond of
@@ -4222,8 +3754,8 @@ def mooncross_node_ut(tjd_ut: float, *, flags: int = constants.SEFLG_SWIEPH) -> 
         message in ``serr``. Its ``return_code`` is the synthetic value -1:
         libswe does not return a separate status code.
     :Raises TypeError: If an argument cannot be converted to its C type.
-    :Raises ValueError: If tjd_ut is non-finite or too large for a finite C
-        double, or flags request equatorial, Cartesian or radian
+    :Raises ValueError: If tjd_ut is non-finite, or flags request
+        equatorial, Cartesian or radian
         coordinates.
     :Raises OverflowError: If flags exceeds its C integer range.
 
@@ -4231,19 +3763,8 @@ def mooncross_node_ut(tjd_ut: float, *, flags: int = constants.SEFLG_SWIEPH) -> 
     day later, then refines a sign change. Its loops have no fixed iteration
     limit.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_ut must be finite") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
     flags = _operator.index(flags)
-    if flags & (constants.SEFLG_EQUATORIAL | constants.SEFLG_XYZ |
-                constants.SEFLG_RADIANS):
+    if flags & constants.SEFLG_EQUATORIAL:
         raise ValueError("flags must request ecliptic coordinates in degrees")
     crossing, longitude, latitude, message = _capi.swe_mooncross_node_ut(tjd_ut, flags)
     if crossing < tjd_ut:
@@ -4271,6 +3792,8 @@ def mooncross_ut(
         Sidereal calculations use the configured sidereal mode. Libswe adds
         ``SEFLG_SPEED``; Cartesian and radian flags are rejected because the
         search uses angular coordinates and speed in degrees.
+        Heliocentric and barycentric flags are incompatible with this
+        search.
     :Return: ``(jd_cross, message)``: the crossing Julian day in UT and the
         original libswe warning or an empty string. Libswe documents a
         precision of one milliarcsecond in the returned angular position.
@@ -4280,30 +3803,12 @@ def mooncross_ut(
         its ``return_code`` is the synthetic value -1 because libswe does
         not return a separate status code.
     :Raises TypeError: If an argument cannot be converted to its C type.
-    :Raises ValueError: If longitude or tjd_ut is non-finite or too large
-        for a finite C double, or flags request Cartesian or radian
-        coordinates.
+    :Raises ValueError: If an angle or date is non-finite, the date is
+        outside the safe ephemeris range, or the flags are incompatible.
     :Raises OverflowError: If flags exceeds its C integer range.
 
     Libswe iterates without a fixed iteration limit.
     """
-    values = []
-    for name, value in (("longitude", longitude), ("tjd_ut", tjd_ut)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
-        values.append(value)
-    longitude, tjd_ut = values
-    flags = _operator.index(flags)
-    if flags & (constants.SEFLG_XYZ | constants.SEFLG_RADIANS):
-        raise ValueError("flags must request angular coordinates in degrees")
     crossing, message = _capi.swe_mooncross_ut(longitude, tjd_ut, flags)
     if crossing < tjd_ut:
         raise SwissEphemerisError("mooncross_ut", -1, (crossing,), message)
@@ -4363,21 +3868,11 @@ def nod_aps(
         ``return_code``, and the original message in ``serr``.
     :Raises TypeError: If the date is textual or cannot be converted to a
         real number, or body, flags or method is not an integer.
-    :Raises ValueError: If the date is non-finite or too large for a C
-        double.
+    :Raises ValueError: If the date is non-finite.
     :Raises OverflowError: If body, flags or method exceeds the C integer
         range.
     """
-    if isinstance(tjd_et, (str, bytes, bytearray)):
-        raise TypeError("tjd_et must be a real number")
-    try:
-        tjd_et = float(tjd_et)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_et must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_et must be finite") from None
-    if not _math.isfinite(tjd_et):
-        raise ValueError("tjd_et must be finite")
+    tjd_et = _finite_float(tjd_et, "tjd_et")
     code, asc, desc, peri, aphe, message = _capi.swe_nod_aps(
         tjd_et, body, flags, method
     )
@@ -4439,21 +3934,11 @@ def nod_aps_ut(
         ``return_code``, and the original message in ``serr``.
     :Raises TypeError: If the date is textual or cannot be converted to a
         real number, or body, flags or method is not an integer.
-    :Raises ValueError: If the date is non-finite or too large for a C
-        double.
+    :Raises ValueError: If the date is non-finite.
     :Raises OverflowError: If body, flags or method exceeds the C integer
         range.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_ut must be finite") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
+    tjd_ut = _finite_float(tjd_ut, "tjd_ut")
     code, asc, desc, peri, aphe, message = _capi.swe_nod_aps_ut(
         tjd_ut, body, flags, method
     )
@@ -4495,8 +3980,7 @@ def orbit_max_min_true_distance(
         ``return_code`` and the original message in ``serr``.
     :Raises TypeError: If the date is textual or cannot be converted to a
         real number, or body or flags is not an integer.
-    :Raises ValueError: If the date is non-finite or too large for a C
-        double.
+    :Raises ValueError: If the date is non-finite.
     :Raises OverflowError: If body or flags exceeds the C integer range.
 
     These extrema describe instantaneous osculating ellipses, not all future
@@ -4504,16 +3988,7 @@ def orbit_max_min_true_distance(
     and Earth-Moon barycentre ellipses. It is relatively expensive, and the
     search can rarely miss the global minimum.
     """
-    if isinstance(tjd_et, (str, bytes, bytearray)):
-        raise TypeError("tjd_et must be a real number")
-    try:
-        tjd_et = float(tjd_et)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_et must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_et must be finite") from None
-    if not _math.isfinite(tjd_et):
-        raise ValueError("tjd_et must be finite")
+    tjd_et = _finite_float(tjd_et, "tjd_et")
     code, dmax, dmin, dtrue, message = _capi.swe_orbit_max_min_true_distance(
         tjd_et, body, flags
     )
@@ -4564,20 +4039,10 @@ def pheno(
         ``return_code`` and the original message in ``serr``.
     :Raises TypeError: If the date is textual or cannot be converted to a
         real number, or body or flags is not an integer.
-    :Raises ValueError: If the date is non-finite or too large for a C
-        double.
+    :Raises ValueError: If the date is non-finite.
     :Raises OverflowError: If body or flags exceeds the C integer range.
     """
-    if isinstance(tjd_et, (str, bytes, bytearray)):
-        raise TypeError("tjd_et must be a real number")
-    try:
-        tjd_et = float(tjd_et)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_et must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_et must be finite") from None
-    if not _math.isfinite(tjd_et):
-        raise ValueError("tjd_et must be finite")
+    tjd_et = _finite_float(tjd_et, "tjd_et")
     code, attributes, message = _capi.swe_pheno(tjd_et, body, flags)
     if code < 0:
         raise SwissEphemerisError("pheno", code, attributes, message)
@@ -4623,20 +4088,10 @@ def pheno_ut(
         ``return_code`` and the original message in ``serr``.
     :Raises TypeError: If the date is textual or cannot be converted to a
         real number, or body or flags is not an integer.
-    :Raises ValueError: If the date is non-finite or too large for a C
-        double.
+    :Raises ValueError: If the date is non-finite.
     :Raises OverflowError: If body or flags exceeds the C integer range.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_ut must be finite") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
+    tjd_ut = _finite_float(tjd_ut, "tjd_ut")
     code, attributes, message = _capi.swe_pheno_ut(tjd_ut, body, flags)
     if code < 0:
         raise SwissEphemerisError("pheno_ut", code, attributes, message)
@@ -4662,21 +4117,11 @@ def rad_midp(start: float, end: float) -> float:
         value is below 1e-13 degrees with zero.
     :Rtype: float
     :Raises TypeError: If start or end is textual or not a real number.
-    :Raises ValueError: If start or end is non-finite or too large for a C
-        double.
+    :Raises ValueError: If start or end is non-finite.
     """
     values = []
     for name, value in (("start", start), ("end", end)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
     start, end = values
     return _capi.swe_rad_midp(end, start)
@@ -4695,18 +4140,9 @@ def radnorm(angle: float) -> float:
     :Rtype: float
     :Raises TypeError: If angle is textual or cannot be converted to a real
         number.
-    :Raises ValueError: If angle is non-finite or too large for a C double.
+    :Raises ValueError: If angle is non-finite.
     """
-    if isinstance(angle, (str, bytes, bytearray)):
-        raise TypeError("angle must be a real number")
-    try:
-        angle = float(angle)
-    except (TypeError, ValueError):
-        raise TypeError("angle must be a real number") from None
-    except OverflowError:
-        raise ValueError("angle must be finite") from None
-    if not _math.isfinite(angle):
-        raise ValueError("angle must be finite")
+    angle = _finite_float(angle, "angle")
     return _capi.swe_radnorm(angle)
 
 
@@ -4740,16 +4176,7 @@ def refrac(altitude: float, pressure: float, temperature: float, direction: int)
     values = []
     for name, value in (("altitude", altitude), ("pressure", pressure),
                         ("temperature", temperature)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
     altitude, pressure, temperature = values
     if not -90 <= altitude <= 90:
@@ -4818,16 +4245,7 @@ def refrac_extended(
     for name, value in (("altitude", altitude), ("observer_altitude", observer_altitude),
                         ("pressure", pressure), ("temperature", temperature),
                         ("lapse_rate", lapse_rate)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
     altitude, observer_altitude, pressure, temperature, lapse_rate = values
     if not -90 <= altitude <= 90:
@@ -4869,14 +4287,7 @@ def revjul(jd: float, cal: int = constants.SE_GREG_CAL) -> tuple:
         or cal is not one of the two calendar constants.
     :Raises OverflowError: If cal exceeds its C integer range.
     """
-    if isinstance(jd, (str, bytes, bytearray)):
-        raise TypeError("jd must be a real number")
-    try:
-        jd = float(jd)
-    except (TypeError, ValueError):
-        raise TypeError("jd must be a real number") from None
-    except OverflowError:
-        raise ValueError("jd must be finite and within the supported range") from None
+    jd = _real_float(jd, "jd must be a real number")
     limit = 365 * (2**31 - 10000)
     if not _math.isfinite(jd) or not -limit <= jd <= limit:
         raise ValueError("jd must be finite and within the supported range")
@@ -4952,30 +4363,15 @@ def rise_trans(
         planet, star = 0, body
     else:
         planet, star = _operator.index(body), None
-    try:
-        if len(geopos) < 3:
-            raise TypeError
-        coordinates = (geopos[0], geopos[1], geopos[2])
-    except (TypeError, KeyError, IndexError):
-        raise TypeError("geopos must be a sequence of at least three items") from None
+    coordinates = _geopos_items(geopos)
     values = []
     for name, value in (("tjd_ut", tjd_ut), ("longitude", coordinates[0]),
                         ("latitude", coordinates[1]), ("altitude", coordinates[2]),
                         ("pressure", pressure), ("temperature", temperature)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
     tjd_ut, lon, lat, altitude, pressure, temperature = values
-    if not -90 <= lat <= 90:
-        raise ValueError("latitude must be between -90 and 90 degrees")
+    _check_latitude(lat, "latitude")
     if not -500 <= altitude <= 25000:
         raise ValueError("altitude must be between -500 and 25000 meters")
     code, star_out, time, message = _capi.swe_rise_trans(
@@ -5056,31 +4452,16 @@ def rise_trans_true_hor(
         planet, star = 0, body
     else:
         planet, star = _operator.index(body), None
-    try:
-        if len(geopos) < 3:
-            raise TypeError
-        coordinates = (geopos[0], geopos[1], geopos[2])
-    except (TypeError, KeyError, IndexError):
-        raise TypeError("geopos must be a sequence of at least three items") from None
+    coordinates = _geopos_items(geopos)
     values = []
     for name, value in (("tjd_ut", tjd_ut), ("longitude", coordinates[0]),
                         ("latitude", coordinates[1]), ("altitude", coordinates[2]),
                         ("pressure", pressure), ("temperature", temperature),
                         ("horizon", horizon)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
     tjd_ut, lon, lat, altitude, pressure, temperature, horizon = values
-    if not -90 <= lat <= 90:
-        raise ValueError("latitude must be between -90 and 90 degrees")
+    _check_latitude(lat, "latitude")
     if not -500 <= altitude <= 25000:
         raise ValueError("altitude must be between -500 and 25000 meters")
     code, star_out, time, message = _capi.swe_rise_trans_true_hor(
@@ -5147,19 +4528,9 @@ def set_delta_t_userdef(delta_t: float) -> None:
     :Rtype: None
     :Raises TypeError: If delta_t is textual or cannot be converted to a
         real number.
-    :Raises ValueError: If delta_t is non-finite or too large for a C
-        double.
+    :Raises ValueError: If delta_t is non-finite.
     """
-    if isinstance(delta_t, (str, bytes, bytearray)):
-        raise TypeError("delta_t must be a real number")
-    try:
-        delta_t = float(delta_t)
-    except (TypeError, ValueError):
-        raise TypeError("delta_t must be a real number") from None
-    except OverflowError:
-        raise ValueError("delta_t must be finite") from None
-    if not _math.isfinite(delta_t):
-        raise ValueError("delta_t must be finite")
+    delta_t = _finite_float(delta_t, "delta_t")
     return _capi.swe_set_delta_t_userdef(delta_t)
 
 
@@ -5271,19 +4642,9 @@ def set_lapse_rate(lapse_rate: float) -> None:
         does not reset the gradient in ``close``.
     :Rtype: None
     :Raises TypeError: If lapse_rate is textual or not a real number.
-    :Raises ValueError: If lapse_rate is non-finite or too large for a C
-        double.
+    :Raises ValueError: If lapse_rate is non-finite.
     """
-    if isinstance(lapse_rate, (str, bytes, bytearray)):
-        raise TypeError("lapse_rate must be a real number")
-    try:
-        lapse_rate = float(lapse_rate)
-    except (TypeError, ValueError):
-        raise TypeError("lapse_rate must be a real number") from None
-    except OverflowError:
-        raise ValueError("lapse_rate must be finite") from None
-    if not _math.isfinite(lapse_rate):
-        raise ValueError("lapse_rate must be finite")
+    lapse_rate = _finite_float(lapse_rate, "lapse_rate")
     return _capi.swe_set_lapse_rate(lapse_rate)
 
 
@@ -5311,23 +4672,13 @@ def set_sid_mode(mode: int, t0: float = 0.0, ayan_t0: float = 0.0) -> None:
     :Rtype: None
     :Raises TypeError: If mode is not an integer, or t0 or ayan_t0 is
         textual or not a real number.
-    :Raises ValueError: If t0 or ayan_t0 is non-finite or too large for a C
-        double.
+    :Raises ValueError: If t0 or ayan_t0 is non-finite.
     :Raises OverflowError: If mode exceeds its C integer range.
     """
     mode = _operator.index(mode)
     values = []
     for name, value in (("t0", t0), ("ayan_t0", ayan_t0)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
     return _capi.swe_set_sid_mode(mode, *values)
 
@@ -5352,19 +4703,9 @@ def set_tid_acc(acceleration: float) -> None:
         before it.
     :Rtype: None
     :Raises TypeError: If acceleration is textual or not a real number.
-    :Raises ValueError: If acceleration is non-finite or too large for a C
-        double.
+    :Raises ValueError: If acceleration is non-finite.
     """
-    if isinstance(acceleration, (str, bytes, bytearray)):
-        raise TypeError("acceleration must be a real number")
-    try:
-        acceleration = float(acceleration)
-    except (TypeError, ValueError):
-        raise TypeError("acceleration must be a real number") from None
-    except OverflowError:
-        raise ValueError("acceleration must be finite") from None
-    if not _math.isfinite(acceleration):
-        raise ValueError("acceleration must be finite")
+    acceleration = _finite_float(acceleration, "acceleration")
     return _capi.swe_set_tid_acc(acceleration)
 
 
@@ -5385,25 +4726,15 @@ def set_topo(longitude: float, latitude: float, altitude: float = 0.0) -> None:
         applied by libswe.
     :Rtype: None
     :Raises TypeError: If an argument is textual or not a real number.
-    :Raises ValueError: If an argument is non-finite or too large for a C
-        double, or latitude is outside [-90, 90].
+    :Raises ValueError: If an argument is non-finite, or latitude is outside
+        [-90, 90].
     """
     values = []
     for name, value in (("longitude", longitude), ("latitude", latitude),
                         ("altitude", altitude)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
-    if not -90 <= values[1] <= 90:
-        raise ValueError("latitude must be between -90 and 90 degrees")
+    _check_latitude(values[1], "latitude")
     return _capi.swe_set_topo(*values)
 
 
@@ -5418,18 +4749,9 @@ def sidtime(tjd_ut: float) -> float:
         degrees. The result depends on Delta T and the active models.
     :Rtype: float
     :Raises TypeError: If tjd_ut is textual or not a real number.
-    :Raises ValueError: If tjd_ut is non-finite or too large for a C double.
+    :Raises ValueError: If tjd_ut is non-finite.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_ut must be finite") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
+    tjd_ut = _finite_float(tjd_ut, "tjd_ut")
     return _capi.swe_sidtime(tjd_ut)
 
 
@@ -5447,22 +4769,12 @@ def sidtime0(tjd_ut: float, obliquity: float, nutation: float) -> float:
         angles; the result depends on the active models.
     :Rtype: float
     :Raises TypeError: If an argument is textual or not a real number.
-    :Raises ValueError: If an argument is non-finite or too large for a C
-        double.
+    :Raises ValueError: If an argument is non-finite.
     """
     values = []
     for name, value in (("tjd_ut", tjd_ut), ("obliquity", obliquity),
                         ("nutation", nutation)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
     return _capi.swe_sidtime0(*values)
 
@@ -5519,29 +4831,14 @@ def sol_eclipse_how(
     After checking altitude, libswe may change tidal acceleration and sets
     the topocentric observer to geopos, even if a later calculation fails.
     """
-    try:
-        if len(geopos) < 3:
-            raise TypeError
-        coordinates = (geopos[0], geopos[1], geopos[2])
-    except (TypeError, KeyError, IndexError):
-        raise TypeError("geopos must be a sequence of at least three items") from None
+    coordinates = _geopos_items(geopos)
     values = []
     for name, value in (("tjd_ut", tjd_ut), ("longitude", coordinates[0]),
                         ("latitude", coordinates[1]), ("altitude", coordinates[2])):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
     tjd_ut, lon, lat, altitude = values
-    if not -90 <= lat <= 90:
-        raise ValueError("latitude must be between -90 and 90 degrees")
+    _check_latitude(lat, "latitude")
     if not -500 <= altitude <= 25000:
         raise ValueError("altitude must be between -500 and 25000 meters")
     code, attributes, message = _capi.swe_sol_eclipse_how(
@@ -5601,16 +4898,7 @@ def sol_eclipse_when_glob(
     Libswe may change tidal acceleration and the current topocentric
     observer while searching; these effects persist, including on error.
     """
-    if isinstance(tjd_start, (str, bytes, bytearray)):
-        raise TypeError("tjd_start must be a real number")
-    try:
-        tjd_start = float(tjd_start)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_start must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_start must be finite and within the supported range") from None
-    if not _math.isfinite(tjd_start) or abs((tjd_start - 2451545.0) / 365.2425 * 12.3685) > 2**31 - 1024:
-        raise ValueError("tjd_start must be finite and within the supported range")
+    tjd_start = _real_float(tjd_start, "tjd_start must be a real number")
     eclipse_type = _operator.index(eclipse_type)
     types = (constants.SE_ECL_TOTAL | constants.SE_ECL_ANNULAR |
              constants.SE_ECL_PARTIAL | constants.SE_ECL_ANNULAR_TOTAL)
@@ -5701,41 +4989,12 @@ def sol_eclipse_when_loc(
     Libswe changes the topocentric position and may change tidal
     acceleration. These changes persist, including on a later error.
     """
-    if isinstance(tjd_start, (str, bytes, bytearray)):
-        raise TypeError("tjd_start must be a real number")
-    try:
-        tjd_start = float(tjd_start)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_start must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_start must be finite and within the supported range") from None
-    if not _math.isfinite(tjd_start) or abs((tjd_start - 2451545.0) / 365.2425 * 12.3685) > 2**31 - 1024:
-        raise ValueError("tjd_start must be finite and within the supported range")
-    try:
-        if len(geopos) < 3:
-            raise TypeError
-        coordinates = (geopos[0], geopos[1], geopos[2])
-    except (TypeError, KeyError, IndexError):
-        raise TypeError("geopos must be a sequence of at least three items") from None
-    values = []
-    for value in coordinates:
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("geopos coordinates must be real numbers")
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("geopos coordinates must be real numbers") from None
-        if not _math.isfinite(value):
-            raise ValueError("geopos coordinates must be finite")
-        values.append(value)
-    if not -90 <= values[1] <= 90:
-        raise ValueError("geographic latitude must be between -90 and 90 degrees")
-    if not -500 <= values[2] <= 25000:
-        raise ValueError("altitude must be between -500 and 25000 meters")
+    tjd_start = _real_float(tjd_start, "tjd_start must be a real number")
+    geopos = _eclipse_geopos(geopos)
     if not isinstance(backwards, bool):
         raise TypeError("backwards must be a bool")
     code, times, attributes, message = _capi.swe_sol_eclipse_when_loc(
-        tjd_start, flags, tuple(values), int(backwards)
+        tjd_start, flags, geopos, int(backwards)
     )
     if code < 0:
         error = SwissEphemerisError("sol_eclipse_when_loc", code, times, message)
@@ -5788,22 +5047,13 @@ def sol_eclipse_where(tjd_ut: float, *, flags: int = constants.SEFLG_SWIEPH) -> 
         exception preserves the position in ``xx``, attributes in
         ``attributes``, the code in ``return_code`` and message in ``serr``.
     :Raises TypeError: If an argument has an incompatible type.
-    :Raises ValueError: If tjd_ut is non-finite or too large for a C double.
+    :Raises ValueError: If tjd_ut is non-finite.
     :Raises OverflowError: If flags exceeds its C integer range.
 
     Libswe sets its topocentric position and may change tidal acceleration;
     these changes persist, including after a later error.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_ut must be finite") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
+    tjd_ut = _finite_float(tjd_ut, "tjd_ut")
     code, geopos, attributes, message = _capi.swe_sol_eclipse_where(tjd_ut, flags)
     if code < 0:
         error = SwissEphemerisError("sol_eclipse_where", code, geopos, message)
@@ -5842,31 +5092,13 @@ def solcross(
         its ``return_code`` is the synthetic value -1 because libswe does
         not return a separate status code.
     :Raises TypeError: If an argument cannot be converted to its C type.
-    :Raises ValueError: If longitude or tjd_et is non-finite or too large
-        for a finite C double, or flags request Cartesian, radian,
+    :Raises ValueError: If longitude or tjd_et is non-finite, or flags
+        request Cartesian, radian,
         heliocentric or barycentric coordinates.
     :Raises OverflowError: If flags exceeds its C integer range.
 
     Libswe iterates without a fixed iteration limit.
     """
-    values = []
-    for name, value in (("longitude", longitude), ("tjd_et", tjd_et)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
-        values.append(value)
-    longitude, tjd_et = values
-    flags = _operator.index(flags)
-    if flags & (constants.SEFLG_XYZ | constants.SEFLG_RADIANS |
-                constants.SEFLG_HELCTR | constants.SEFLG_BARYCTR):
-        raise ValueError("flags must request geocentric or topocentric angular coordinates in degrees")
     crossing, message = _capi.swe_solcross(longitude, tjd_et, flags)
     if crossing < tjd_et:
         raise SwissEphemerisError("solcross", -1, (crossing,), message)
@@ -5901,31 +5133,13 @@ def solcross_ut(
         its ``return_code`` is the synthetic value -1 because libswe does
         not return a separate status code.
     :Raises TypeError: If an argument cannot be converted to its C type.
-    :Raises ValueError: If longitude or tjd_ut is non-finite or too large
-        for a finite C double, or flags request Cartesian, radian,
+    :Raises ValueError: If longitude or tjd_ut is non-finite, or flags
+        request Cartesian, radian,
         heliocentric or barycentric coordinates.
     :Raises OverflowError: If flags exceeds its C integer range.
 
     Libswe iterates without a fixed iteration limit.
     """
-    values = []
-    for name, value in (("longitude", longitude), ("tjd_ut", tjd_ut)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
-        values.append(value)
-    longitude, tjd_ut = values
-    flags = _operator.index(flags)
-    if flags & (constants.SEFLG_XYZ | constants.SEFLG_RADIANS |
-                constants.SEFLG_HELCTR | constants.SEFLG_BARYCTR):
-        raise ValueError("flags must request geocentric or topocentric angular coordinates in degrees")
     crossing, message = _capi.swe_solcross_ut(longitude, tjd_ut, flags)
     if crossing < tjd_ut:
         raise SwissEphemerisError("solcross_ut", -1, (crossing,), message)
@@ -5938,10 +5152,10 @@ def split_deg(degree: float, *, flags: int = 0) -> tuple:
 
     :Args: float degree, int flags=0
 
-    :Param float degree: Finite angle in decimal degrees, with absolute
-        value strictly below 2147483647. The sign is handled as described
-        below; arbitrary angles are not generally normalized to one
-        revolution.
+    :Param float degree: Finite angle in decimal degrees. The safe
+        magnitude depends on the rounding and sector flags because libswe
+        converts intermediate values to signed 32-bit integers. Arbitrary
+        angles are not generally normalized to one revolution.
     :Param int flags: Keyword-only bit mask, default zero for no rounding.
         ``SE_SPLIT_DEG_ROUND_SEC``, ``SE_SPLIT_DEG_ROUND_MIN`` and
         ``SE_SPLIT_DEG_ROUND_DEG`` round to whole seconds, minutes and
@@ -5968,20 +5182,10 @@ def split_deg(degree: float, *, flags: int = 0) -> tuple:
     :Rtype: tuple[int, int, int, float, int]
     :Raises TypeError: If degree is not a real number or flags is not an
         integer.
-    :Raises ValueError: If degree is non-finite or its absolute value is at
-        least 2147483647.
-    :Raises OverflowError: If flags exceeds the signed C integer range.
+    :Raises ValueError: If degree is outside the safe range for the flags.
+    :Raises OverflowError: If an argument exceeds its C type range.
     """
-    if isinstance(degree, (str, bytes, bytearray)):
-        raise TypeError("degree must be a real number")
-    try:
-        degree = float(degree)
-    except (TypeError, ValueError):
-        raise TypeError("degree must be a real number") from None
-    except OverflowError:
-        raise ValueError("degree must be finite and within the supported range") from None
-    if not _math.isfinite(degree) or abs(degree) >= 2**31 - 1:
-        raise ValueError("degree must be finite and within the supported range")
+    degree = _real_float(degree, "degree must be a real number")
     flags = _operator.index(flags)
     return _capi.swe_split_deg(degree, flags)
 
@@ -6005,7 +5209,7 @@ def time_equ(tjd_ut: float) -> tuple:
         output is preserved in ``xx`` as a one-item tuple and the original
         status and message in ``return_code`` and ``serr``.
     :Raises TypeError: If tjd_ut cannot be converted to a real number.
-    :Raises ValueError: If tjd_ut is non-finite or exceeds the C double
+    :Raises ValueError: If tjd_ut is outside the safe ephemeris calendar
         range.
 
     Libswe calculates solar positions without an ephemeris flag argument.
@@ -6013,16 +5217,7 @@ def time_equ(tjd_ut: float) -> tuple:
     open JPL file and available ephemeris files. Use :func:`lmt_to_lat` and
     :func:`lat_to_lmt` for conversions between local mean and apparent time.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_ut must be finite") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
+    tjd_ut = _finite_float(tjd_ut, "tjd_ut")
     code, equation, message = _capi.swe_time_equ(tjd_ut)
     if code < 0:
         raise SwissEphemerisError("time_equ", code, (equation,), message)
@@ -6096,8 +5291,9 @@ def topo_arcus_visionis(
         ``return_code`` and ``serr``.
     :Raises TypeError: If an argument has an incompatible type or a sequence
         is too short.
-    :Raises ValueError: If a number is non-finite, latitude is outside
-        [-90, 90] or altitude is outside [-500, 25000] meters.
+    :Raises ValueError: If a number is non-finite, the date is outside the
+        safe native range, latitude is outside [-90, 90], or altitude is
+        outside [-500, 25000] meters.
     :Raises OverflowError: If an argument exceeds its C type range.
 
     Libswe may change tidal acceleration; the change persists after the
@@ -6109,46 +5305,11 @@ def topo_arcus_visionis(
                         ("object_azimuth", object_azimuth), ("object_altitude", object_altitude),
                         ("sun_azimuth", sun_azimuth),
                         ("moon_azimuth", moon_azimuth), ("moon_altitude", moon_altitude)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
-    arrays = []
-    for name, sequence, length in (("geopos", geopos, 3),
-                                   ("atmosphere", atmosphere, 4),
-                                   ("observer", observer, 6)):
-        try:
-            if len(sequence) < length:
-                raise TypeError
-            items = tuple(sequence[i] for i in range(length))
-        except (TypeError, KeyError, IndexError):
-            raise TypeError("%s must be a sequence of at least %d items" % (name, length)) from None
-        converted = []
-        for value in items:
-            if isinstance(value, (str, bytes, bytearray)):
-                raise TypeError("%s items must be real numbers" % name)
-            try:
-                value = float(value)
-            except (TypeError, ValueError):
-                raise TypeError("%s items must be real numbers" % name) from None
-            except OverflowError:
-                raise ValueError("%s items must be finite" % name) from None
-            if not _math.isfinite(value):
-                raise ValueError("%s items must be finite" % name)
-            converted.append(value)
-        arrays.append(tuple(converted))
-    geo, atm, obs = arrays
-    if not -90 <= geo[1] <= 90:
-        raise ValueError("latitude must be between -90 and 90 degrees")
-    if not -500 <= geo[2] <= 25000:
-        raise ValueError("altitude must be between -500 and 25000 meters")
+    geo, atm, obs = _heliacal_inputs(
+        geopos, atmosphere, observer, check_altitude=True
+    )
     code, arcus, atm_out, obs_out, message = _capi.swe_topo_arcus_visionis(
         values[0], geo, atm, obs, flags, *values[1:]
     )
@@ -6221,16 +5382,7 @@ def utc_time_zone(
         raise ValueError("hour or minute is outside its allowed range")
     values = []
     for name, value in (("second", second), ("offset", offset)):
-        if isinstance(value, (str, bytes, bytearray)):
-            raise TypeError("%s must be a real number" % name)
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise TypeError("%s must be a real number" % name) from None
-        except OverflowError:
-            raise ValueError("%s must be finite" % name) from None
-        if not _math.isfinite(value):
-            raise ValueError("%s must be finite" % name)
+        value = _finite_float(value, name)
         values.append(value)
     second, offset = values
     if not 0 <= second < 61:
@@ -6304,16 +5456,7 @@ def utc_to_jd(
         raise ValueError("year must be between -100000 and 100000")
     if cal not in (constants.SE_GREG_CAL, constants.SE_JUL_CAL):
         raise ValueError("cal must be SE_GREG_CAL or SE_JUL_CAL")
-    if isinstance(second, (str, bytes, bytearray)):
-        raise TypeError("second must be a real number")
-    try:
-        second = float(second)
-    except (TypeError, ValueError):
-        raise TypeError("second must be a real number") from None
-    except OverflowError:
-        raise ValueError("second must be finite") from None
-    if not _math.isfinite(second):
-        raise ValueError("second must be finite")
+    second = _finite_float(second, "second")
     code, dates, message = _capi.swe_utc_to_jd(year, month, day, hour, minute, second, cal)
     if code < 0:
         raise SwissEphemerisError("utc_to_jd", code, dates, message)
@@ -6398,24 +5541,17 @@ def vis_limit_mag(
         original status and message in ``return_code`` and ``serr``.
     :Raises TypeError: If an argument has an incompatible type or a sequence
         is too short.
-    :Raises ValueError: If tjd_ut is non-finite, objectname contains NUL or
-        exceeds the safe name or numeric-prefix limit.
+    :Raises ValueError: If the date or a numeric array item is non-finite,
+        the date is outside the safe native range, the latitude is invalid,
+        or objectname contains NUL or exceeds the safe name or prefix limit.
     :Raises UnicodeEncodeError: If objectname contains non-ASCII characters.
     :Raises OverflowError: If a numeric argument exceeds its C type range.
 
     Libswe may change tidal acceleration and sets its topocentric observer;
     these changes persist, including if a later calculation fails.
     """
-    if isinstance(tjd_ut, (str, bytes, bytearray)):
-        raise TypeError("tjd_ut must be a real number")
-    try:
-        tjd_ut = float(tjd_ut)
-    except (TypeError, ValueError):
-        raise TypeError("tjd_ut must be a real number") from None
-    except OverflowError:
-        raise ValueError("tjd_ut must be finite") from None
-    if not _math.isfinite(tjd_ut):
-        raise ValueError("tjd_ut must be finite")
+    tjd_ut = _real_float(tjd_ut, "tjd_ut must be a real number")
+    geopos, atmosphere, observer = _heliacal_inputs(geopos, atmosphere, observer)
     code, details, name, atmosphere_out, observer_out, message = _capi.swe_vis_limit_mag(
         tjd_ut, geopos, atmosphere, observer, objectname, flags
     )

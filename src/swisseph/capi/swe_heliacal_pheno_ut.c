@@ -89,7 +89,9 @@ PyDoc_STRVAR(
     "searching for the next heliacal event. After the altitude check it sets\n"
     "the libswe topocentric position and may change tidal acceleration; these\n"
     "state changes are not restored, including when a later calculation\n"
-    "fails."
+    "fails.\n\n"
+    "Dates outside the safe native range or non-finite array items raise\n"
+    "ValueError before reaching libswe.\n"
 );
 
 static PyObject *
@@ -111,9 +113,8 @@ capi_swe_heliacal_pheno_ut(PyObject *self, PyObject *args)
                           &tjd_ut, &geo_obj, &atm_obj, &obs_obj, &name_obj,
                           &event_type, &helflag))
         return NULL;
-    if (capi_sequence_to_doubles(geo_obj, 3, dgeo, "swe_heliacal_pheno_ut", "dgeo") < 0 ||
-        capi_sequence_to_doubles(atm_obj, 4, datm, "swe_heliacal_pheno_ut", "datm") < 0 ||
-        capi_sequence_to_doubles(obs_obj, 6, dobs, "swe_heliacal_pheno_ut", "dobs") < 0)
+    if (capi_heliacal_arrays(geo_obj, atm_obj, obs_obj, dgeo, datm, dobs, tjd_ut,
+                             "swe_heliacal_pheno_ut") < 0)
         return NULL;
     ascii = PyUnicode_AsASCIIString(name_obj);
     if (ascii == NULL)
@@ -133,7 +134,7 @@ capi_swe_heliacal_pheno_ut(PyObject *self, PyObject *args)
             strchr(" -,", name[prefix_length]) != NULL) &&
            name[prefix_length] != '\0')
         prefix_length++;
-    if (capi_check_heliacal_number(name, prefix_length) < 0) {
+    if (capi_heliacal_asteroid_prefix(name, prefix_length) < 0) {
         Py_DECREF(ascii);
         return NULL;
     }

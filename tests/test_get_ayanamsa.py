@@ -26,7 +26,8 @@ class GetAyanamsaTests(unittest.TestCase):
 
     def test_rejects_nonfinite_and_overflow(self):
         for value in (float("nan"), float("inf"), float("-inf"), 2**1024):
-            with self.subTest(value=value), self.assertRaises(ValueError):
+            error = OverflowError if value == 2**1024 else ValueError
+            with self.subTest(value=value), self.assertRaises(error):
                 swisseph.get_ayanamsa(value)
 
     def test_rejects_text_and_incompatible_objects(self):

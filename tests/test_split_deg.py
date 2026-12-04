@@ -59,10 +59,13 @@ class SplitDegTests(unittest.TestCase):
         self.assertEqual((zodiac[0], zodiac[1], zodiac[2], zodiac[4]), (3, 7, 22, 4))
 
     def test_validation(self):
-        for value in (float('nan'), float('inf'), -float('inf'), 2**31 - 1,
-                      -(2**31 - 1), 10**1000):
+        for value in (float('nan'), float('inf'), -float('inf'), 2**31, -(2**31)):
             with self.assertRaises(ValueError):
                 swisseph.split_deg(value)
+        for value in (2**31 - 1, -(2**31 - 1)):
+            self.assertEqual(swisseph.split_deg(value), capi.swe_split_deg(value, 0))
+        with self.assertRaises(OverflowError):
+            swisseph.split_deg(10**1000)
         for value in ('123', b'123'):
             with self.assertRaises(TypeError):
                 swisseph.split_deg(value)

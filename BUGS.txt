@@ -1,0 +1,252 @@
+Swiss Ephemeris upstream issue log
+=================================
+
+Entries refer to the bundled libswe 2.10.04, revision
+011021bd20deac1b1ecfbc2ecdf81244474a3c65. Earlier and later versions have
+not been verified unless an entry says otherwise. Source paths are relative
+to this repository. "No report recorded" describes this log, not the
+upstream issue tracker.
+
+For C examples that call libswe, include <swephexp.h>, <stdio.h> and
+<math.h>, place the statements in main(), and link with libswe and libm.
+Examples for unsafe conversions or accesses show how to verify the unsafe
+condition without executing the operation.
+
+
+SWE-001  Heliacal conjunction table can be indexed out of bounds
+----------------------------------------------------------------
+Classification: Confirmed upstream bug by source inspection.
+Affected: 2.10.04, swe_heliacal_ut() with the visibility-limit method.
+Issue and severity: High. The conjunction lookup uses an event number
+and a body number as an index into a table for the major planets. An
+out-of-range event or a numbered asteroid can make the index exceed the
+table, causing an out-of-bounds read and undefined behavior.
+Reproduction (C, index calculation only): The table has 20 entries.
+The following uses a documented event number with a numbered asteroid.
+
+    int body = SE_AST_OFFSET + 1;
+    int event = SE_HELIACAL_RISING;
+    printf("index: %d; last valid index: 19\n", (event - 1) / 2 + body * 2);
+
+Source: libswe/swehel.c, DeterObject(), heliacal_ut_vis_lim(),
+find_conjunct_sun() and its tcon[] table.
+Wrapper mitigation: CAPI checks event numbers and disallows numbered
+asteroids for morning-first and evening-last searches on this path.
+Arcus visionis has separate dispatch and is not blocked by this guard.
+Suggested upstream fix: Validate the event at entry, check the body and
+index before reading the table, and compute asteroid conjunctions without
+the planet table or return a documented error for unsupported bodies.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-002  Non-finite or extreme dates reach integer conversions
+--------------------------------------------------------------
+Classification: Confirmed upstream bug by source inspection.
+Affected: 2.10.04, swe_revjul(), ephemeris callers such as swe_calc(),
+swe_calc_ut() and swe_fixstar*(), and the heliacal rise/set path.
+Issue and severity: High. Ephemeris filename generation converts a
+Julian day to calendar fields stored as C integers. The fast heliacal
+rise/set path converts the Julian day itself to int. A non-finite or
+out-of-range value makes a floating-point-to-integer conversion undefined.
+Dates computed internally also need range checks.
+Reproduction (C, range checks only): The calendar year implied by 1e100
+Julian days exceeds INT_MAX. NAN fails the finiteness check for either
+conversion. Include <limits.h>.
+
+    printf("year in range: %d; day is finite: %d\n",
+           1e100 / 365.25 <= INT_MAX, !!isfinite(NAN));
+
+Source: libswe/sweph.c, sweph(); libswe/swephlib.c, swi_gen_filename();
+libswe/swedate.c, swe_revjul(); libswe/swehel.c, calc_rise_and_set().
+Wrapper mitigation: CAPI checks dates in the affected wrappers. Heliacal
+checks also leave room for the search and for the shift due to longitude.
+Suggested upstream fix: Check finite dates and computed intermediates
+against the destination type's range before casting. Return an ordinary
+error where the API has a status channel. Add a checked variant for APIs
+without one if necessary.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-003  Eclipse search converts an unchecked lunation index to int
+------------------------------------------------------------------
+Classification: Confirmed upstream bug by source inspection.
+Affected: 2.10.04, swe_sol_eclipse_when_glob(), swe_sol_eclipse_when_loc(),
+swe_lun_eclipse_when() and swe_lun_eclipse_when_loc().
+Issue and severity: High for invalid dates. Searches convert a derived
+lunation index to int without checking representability. The local
+lunar search calls the global lunar search internally.
+Reproduction (C, range check only): The expression below exceeds INT_MAX
+before conversion. Include <limits.h>.
+
+    double lunation = (1e100 - 2451545.0) / 365.2425 * 12.3685;
+    printf("lunation in range: %d\n", fabs(lunation) <= INT_MAX);
+
+Source: libswe/swecl.c, initialization of K in the global solar,
+local solar and global lunar search routines.
+Wrapper mitigation: All four CAPI entry points check the lunation index
+and leave a margin for search steps.
+Suggested upstream fix: Validate the derived index before conversion
+and bound subsequent search steps. Return ERR with a diagnostic when the
+index cannot be represented.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-004  Fixed-star catalogue numbers use unchecked atoi()
+----------------------------------------------------------
+Classification: Confirmed upstream bug by source inspection.
+Affected: 2.10.04, the swe_fixstar*() family and its callers, including
+fixed-star rise/transit and occultation calculations.
+Issue and severity: High for invalid input. The lookup interprets a
+leading decimal number as a sequential catalogue index after truncating
+the search string and removing spaces. atoi() has undefined behavior when
+the result cannot be represented as int.
+Reproduction (C, checked conversion only): On a 32-bit int build,
+the following prints 0. Include <limits.h> and <stdlib.h>.
+
+    printf("catalogue number in range: %d\n",
+           strtoll("999999999999", NULL, 10) <= INT_MAX);
+
+Source: libswe/sweph.c, fixstar_format_search_name(), search_star_in_list()
+and swi_fixstar_load_record().
+Wrapper mitigation: The CAPI fixed-star name guard checks the normalized
+numeric prefix before calling libswe.
+Suggested upstream fix: Use a checked integer conversion, verify its
+result, and return ERR for out-of-range catalogue numbers.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-005  Global occultation search broadens explicit centrality filters
+----------------------------------------------------------------------
+Classification: Confirmed upstream bug by execution.
+Affected: 2.10.04, swe_lun_occult_when_glob(), including calls for SE_SUN.
+Issue and severity: Medium. The routine adds centrality bits even when
+the caller specifies a centrality filter. It can return a noncentral
+event for a central-only request.
+Reproduction (C): With Moshier, the following reports an occultation
+without SE_ECL_CENTRAL and a solar eclipse with SE_ECL_CENTRAL.
+
+    double times[10];
+    char name[2 * SE_MAX_STNAME + 1] = {0}, serr[1024] = {0};
+    int32 mask = SE_ECL_TOTAL | SE_ECL_PARTIAL | SE_ECL_CENTRAL;
+    int32 occult = swe_lun_occult_when_glob(2451545.0, SE_SUN, name,
+        SEFLG_MOSEPH, mask, times, 0, serr);
+    int32 solar = swe_sol_eclipse_when_glob(2451545.0, SEFLG_MOSEPH,
+        mask, times, 0, serr);
+    printf("occultation: %d; solar eclipse: %d\n", (int)occult, (int)solar);
+
+Source: libswe/swecl.c, swe_lun_occult_when_glob(), mask expansion before
+the search and the subsequent retflag filters.
+Wrapper mitigation: The Python docstring describes the behavior and the
+wrapper preserves the actual returned flags. Strict filtering is deferred.
+Suggested upstream fix: Default the centrality bits only when omitted,
+and test explicit central and noncentral masks with multiple event types.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-006  Fixed-offset time conversion can move a minute boundary
+----------------------------------------------------------------
+Classification: Confirmed upstream bug by execution.
+Affected: 2.10.04, swe_utc_time_zone().
+Issue and severity: Low for numeric precision, medium for consumers of
+the individual date/time fields. A zero offset can return a different
+minute and seconds just below 60 for an exact minute input.
+Reproduction (C): The following prints minute 0 and approximately
+59.99999999999979 seconds instead of minute 1 and 0 seconds.
+
+    int32 year, month, day, hour, minute;
+    double second;
+    swe_utc_time_zone(2024, 1, 1, 1, 1, 0.0, 0.0,
+        &year, &month, &day, &hour, &minute, &second);
+    printf("%02d:%02d:%.17g\n", (int)hour, (int)minute, second);
+
+Source: libswe/swedate.c, swe_utc_time_zone(), conversion through decimal
+hours followed by truncation when extracting hour and minute.
+Wrapper mitigation: swisseph.utc_time_zone() shifts exact whole-minute
+offsets with integer arithmetic, preserving the seconds field. CAPI and
+legacy preserve the native result.
+Suggested upstream fix: Keep the whole-minute shift separate from
+fractional seconds and add rollover and leap-second regression tests.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-007  Character classification of UTF-8 bytes in fixed-star lookup
+---------------------------------------------------------------------
+Classification: Suspected upstream portability bug, identified by source
+inspection. No runtime failure has been reproduced.
+Affected candidate: 2.10.04, swe_fixstar*() with a non-ASCII byte in the
+traditional-name portion, on targets where char is signed.
+Issue and severity: Potential undefined behavior. The native lookup passes
+plain char values to tolower() and isdigit(). A negative value other than
+EOF is outside the standard C domain of those functions.
+Reproduction (C, precondition only): The first byte of a UTF-8 encoding of
+U+00E9 can be negative and different from EOF after conversion to char.
+
+    char byte = (char)0xc3;
+    printf("outside ctype domain: %d\n", (int)byte < 0 && (int)byte != EOF);
+
+Source: libswe/sweph.c, fixstar_format_search_name(), search_star_in_list()
+and swi_fixstar_load_record().
+Wrapper mitigation: The fixed-star interface keeps its UTF-8 contract.
+The catalogue-number guard does not address character classification.
+Suggested upstream fix: Convert each byte to unsigned char before using
+ctype functions, or use explicit ASCII tests where the grammar is ASCII.
+Status: Investigation open. No upstream report or fix recorded.
+
+
+SWE-008  Extended refraction has no real horizon dip below sea level
+-------------------------------------------------------------------
+Classification: Documented model limitation, observed by execution.
+Affected: 2.10.04, swe_refrac_extended().
+Issue and severity: Low. For a negative observer altitude the spherical
+horizon model can produce NaN in the dip field while returning a finite
+refracted altitude. The observer altitude is distinct from the body's
+apparent or true altitude.
+Reproduction (C): The following prints 1.
+
+    double details[20];
+    swe_refrac_extended(5.0, -100.0, 1013.0, 15.0, 0.0065,
+        SE_TRUE_TO_APP, details);
+    printf("undefined dip: %d\n", !!isnan(details[3]));
+
+Source: libswe/swecl.c, swe_refrac_extended() and calc_dip(), where the
+argument to acos() exceeds 1. See the refraction section of
+libswe/doc/swephprg.md for the spherical-horizon model.
+Wrapper mitigation: The Python API rejects negative observer altitude for
+refrac_extended(). CAPI and legacy expose the native result.
+Suggested upstream action: State the observer-altitude domain and the
+expected dip result for inputs outside that domain.
+Status: Limitation retained. No upstream report recorded.
+
+
+SWE-009  Local calculations can replace the configured observer
+--------------------------------------------------------------
+Classification: Documented state-management limitation.
+Affected: 2.10.04, functions that call swe_set_topo() internally, including
+swe_sol_eclipse_how(), local eclipse and occultation searches, and several
+rise/transit and heliacal functions. See the programmer's manual for the
+conditions on individual functions.
+Issue and severity: Medium. A calculation for a different site can change
+the observer used by later topocentric calculations in the same libswe
+state. Callers that depend on a previous site can get plausible but
+incorrect results.
+Reproduction (C): The following prints 1. The second lunar longitude
+uses the eclipse site in place of the previously configured observer.
+
+    double before[6], after[6], attr[20], site[3] = {25.0, 52.0, 0.0};
+    char serr[256];
+    int32 flags = SEFLG_MOSEPH | SEFLG_TOPOCTR;
+    double jd = 2460409.262;
+    swe_set_topo(0.0, 0.0, 0.0);
+    swe_calc_ut(jd, SE_MOON, flags, before, serr);
+    swe_sol_eclipse_how(jd, SEFLG_MOSEPH, site, attr, serr);
+    swe_calc_ut(jd, SE_MOON, flags, after, serr);
+    printf("observer changed: %d\n", fabs(before[0] - after[0]) > 1e-6);
+
+Source: libswe/swecl.c, swe_sol_eclipse_how() and related calculation
+paths; libswe/sweph.c, swe_set_topo() and swi_get_observer(). See
+"Functions that change the geographic position" in libswe/doc/swephprg.md.
+Wrapper mitigation: The Python docstrings describe the side effect.
+Call set_topo() again before computing for the original site.
+Suggested upstream action: For a future API, consider an explicit
+observer argument or a context with an independent observer.
+Status: Limitation retained. No upstream report recorded.

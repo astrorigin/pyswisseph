@@ -17,7 +17,7 @@ if(CMAKE_CONFIGURATION_TYPES)
 endif()
 set(swisseph_package_dir "${swisseph_pythonpath}/swisseph")
 
-foreach(package_file IN ITEMS __init__.py capi.pyi constants.py legacy.py py.typed)
+foreach(package_file IN ITEMS __init__.py _validation.py capi.pyi constants.py legacy.py py.typed)
     file(GENERATE
         OUTPUT "${swisseph_package_dir}/${package_file}"
         INPUT "${CMAKE_CURRENT_SOURCE_DIR}/src/swisseph/${package_file}"

@@ -54,7 +54,9 @@ PyDoc_STRVAR(
     "    is too short. Extra sequence items are ignored.\n"
     ":Raises OverflowError: If an argument exceeds its C type range.\n"
     "\n"
-    "Libswe may change tidal acceleration; this state change persists."
+    "Libswe may change tidal acceleration; this state change persists.\n\n"
+    "Dates outside the safe native range or non-finite array items raise\n"
+    "ValueError before reaching libswe.\n"
 );
 
 static PyObject *
@@ -71,9 +73,8 @@ capi_swe_heliacal_angle(PyObject *self, PyObject *args)
                           &geo_obj, &atm_obj, &obs_obj, &flags, &mag, &azi_obj,
                           &azi_sun, &azi_moon, &alt_moon))
         return NULL;
-    if (capi_sequence_to_doubles(geo_obj, 3, geo, "swe_heliacal_angle", "dgeo") < 0 ||
-        capi_sequence_to_doubles(atm_obj, 4, atm, "swe_heliacal_angle", "datm") < 0 ||
-        capi_sequence_to_doubles(obs_obj, 6, obs, "swe_heliacal_angle", "dobs") < 0)
+    if (capi_heliacal_arrays(geo_obj, atm_obj, obs_obj, geo, atm, obs, tjdut,
+                             "swe_heliacal_angle") < 0)
         return NULL;
     code = swe_heliacal_angle(tjdut, geo, atm, obs, (int32) flags, mag,
                               azi_obj, azi_sun, azi_moon, alt_moon, angles, serr);

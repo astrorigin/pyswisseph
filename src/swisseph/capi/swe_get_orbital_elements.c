@@ -72,6 +72,8 @@ capi_swe_get_orbital_elements(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "dii:swe_get_orbital_elements",
                           &tjd_et, &ipl, &iflag))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd_et) < 0)
+        return NULL;
     return_code = swe_get_orbital_elements(tjd_et, (int32) ipl,
                                           (int32) iflag, dret, serr);
     elements = PyTuple_New(50);

@@ -36,7 +36,8 @@ class GetOrbitalElementsTests(unittest.TestCase):
 
     def test_bad_arguments(self):
         for value in (float("nan"), float("inf"), -float("inf"), 10 ** 1000):
-            with self.subTest(value=str(value)[:20]), self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.subTest(value=str(value)[:20]), self.assertRaises(error):
                 swisseph.get_orbital_elements(value, constants.SE_MARS)
         for value in ("2451545.0", None):
             with self.subTest(value=value), self.assertRaises(TypeError):

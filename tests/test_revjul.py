@@ -56,7 +56,8 @@ class RevjulTests(unittest.TestCase):
             with self.assertRaises(OverflowError):
                 fn(2451545, 1 << 100)
         for jd in (math.nan, math.inf, -math.inf, 10**1000):
-            with self.assertRaises(ValueError):
+            error = OverflowError if jd == 10**1000 else ValueError
+            with self.assertRaises(error):
                 swisseph.revjul(jd)
 
     def test_pythonic_date_bounds(self):

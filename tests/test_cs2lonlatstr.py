@@ -4,6 +4,7 @@
 import unittest
 
 import swisseph
+from swisseph import capi
 
 
 class Cs2LonlatstrTests(unittest.TestCase):
@@ -83,16 +84,20 @@ class Cs2LonlatstrTests(unittest.TestCase):
             swisseph.cs2lonlatstr(0, b"+", "-")
 
     def test_rejects_out_of_range_value(self):
-        with self.assertRaisesRegex(
-            ValueError,
-            "centiseconds must be between -2147483647 and 2147483647",
-        ):
-            swisseph.cs2lonlatstr(-(2**31))
-        with self.assertRaisesRegex(
-            ValueError,
-            "centiseconds must be between -2147483647 and 2147483647",
-        ):
+        for value in (-2147483598, 2147483598):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "too large to round"):
+                    swisseph.cs2lonlatstr(value)
+        with self.assertRaises(OverflowError):
             swisseph.cs2lonlatstr(2**31)
+
+    def test_accepts_safe_rounding_endpoints(self):
+        for value in (-2147483597, 2147483597):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    swisseph.cs2lonlatstr(value, "E", "W"),
+                    capi.swe_cs2lonlatstr(value, b"E", b"W"),
+                )
 
     def test_rejects_wrong_centiseconds_type(self):
         with self.assertRaisesRegex(

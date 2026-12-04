@@ -48,7 +48,8 @@ class HeliacalUtTests(unittest.TestCase):
 
     def test_bad_arguments(self):
         for value in (float("nan"), float("inf"), 10 ** 1000):
-            with self.subTest(value=str(value)[:20]), self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.subTest(value=str(value)[:20]), self.assertRaises(error):
                 swisseph.heliacal_ut(value, (0, 0, 0), "venus", 1)
         with self.assertRaises(TypeError):
             swisseph.heliacal_ut("2451545", (0, 0, 0), "venus", 1)

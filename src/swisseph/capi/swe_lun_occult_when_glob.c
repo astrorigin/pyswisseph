@@ -69,6 +69,8 @@ capi_swe_lun_occult_when_glob(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "diUiii:swe_lun_occult_when_glob",
                           &start, &ipl, &input_obj, &ifl, &ifltype, &backward))
         return NULL;
+    if (capi_check_ephemeris_jd(start) < 0)
+        return NULL;
     input = PyUnicode_AsUTF8AndSize(input_obj, &length);
     if (input == NULL)
         return NULL;
@@ -80,6 +82,8 @@ capi_swe_lun_occult_when_glob(PyObject *self, PyObject *args)
         PyErr_SetString(PyExc_ValueError, "starname exceeds 2 * SE_MAX_STNAME UTF-8 bytes");
         return NULL;
     }
+    if (capi_check_star_number(input, length) < 0)
+        return NULL;
     memcpy(star, input, (size_t) length);
     code = swe_lun_occult_when_glob(start, (int32) ipl, star, (int32) ifl,
                                     (int32) ifltype, tret, (int32) backward, serr);

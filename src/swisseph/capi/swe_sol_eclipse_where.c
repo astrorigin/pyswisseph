@@ -59,6 +59,8 @@ capi_swe_sol_eclipse_where(PyObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "di:swe_sol_eclipse_where", &tjd_ut, &ifl))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd_ut) < 0)
+        return NULL;
     code = swe_sol_eclipse_where(tjd_ut, (int32) ifl, geopos, attr, serr);
     for (int i = 0; i < 2; i++) {
         arrays[i] = PyTuple_New(lengths[i]);

@@ -32,5 +32,7 @@ capi_swe_get_ayanamsa_ut(PyObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "d:swe_get_ayanamsa_ut", &tjd_ut))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd_ut) < 0)
+        return NULL;
     return PyFloat_FromDouble(swe_get_ayanamsa_ut(tjd_ut));
 }

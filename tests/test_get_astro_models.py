@@ -59,6 +59,11 @@ from swisseph.constants import SEFLG_MOSEPH
 swe.set_astro_models("SE2.06", flags=SEFLG_MOSEPH)
 swe.set_tid_acc(-20)
 before = swe.get_astro_models(flags=SEFLG_MOSEPH)
+selection, details = swe.get_astro_models("+", flags=SEFLG_MOSEPH)
+assert selection == "+"
+assert details != before[1]
+assert swe.get_astro_models(flags=SEFLG_MOSEPH) == before
+assert swe.get_tid_acc() == -20
 invalid = ("SEoops", "SE2.06oops", "1,abc", "1,,2", "1,",
            "0,0,0,0,0,0,0,0,0", "SE2.05.02b123456789012",
            "SE2.06++", "unrecognized")
@@ -73,12 +78,13 @@ for function in (swe.set_astro_models, swe.get_astro_models):
         assert swe.get_astro_models(flags=SEFLG_MOSEPH) == before
         assert swe.get_tid_acc() == -20
 
-try:
-    swe.set_astro_models("SE2.06+", flags=SEFLG_MOSEPH)
-except ValueError:
-    pass
-else:
-    raise AssertionError("setter accepted a listing suffix")
+for selector in ("+", "SE2.06+"):
+    try:
+        swe.set_astro_models(selector, flags=SEFLG_MOSEPH)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("setter accepted a listing selector")
 assert swe.get_astro_models(flags=SEFLG_MOSEPH) == before
 assert swe.get_tid_acc() == -20
 """

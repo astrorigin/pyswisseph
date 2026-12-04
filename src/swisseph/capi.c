@@ -126,6 +126,10 @@ PyDoc_STRVAR(
     "codes and error messages are preserved instead of being translated into\n"
     "a Python-oriented interface.\n"
     "\n"
+    "The extension rejects unsafe inputs before calling the library. This\n"
+    "includes dates outside the safe ephemeris range and catalogue numbers\n"
+    "that would overflow an integer conversion.\n"
+    "\n"
     "Use :mod:`swisseph` for the higher-level Python interface."
 );
 

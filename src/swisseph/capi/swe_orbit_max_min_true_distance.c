@@ -52,6 +52,8 @@ capi_swe_orbit_max_min_true_distance(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "dii:swe_orbit_max_min_true_distance",
                           &tjd_et, &ipl, &iflag))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd_et) < 0)
+        return NULL;
     code = swe_orbit_max_min_true_distance(tjd_et, (int32) ipl, (int32) iflag,
                                             &dmax, &dmin, &dtrue, serr);
     message = capi_decode_serr(serr);

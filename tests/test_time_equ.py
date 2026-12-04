@@ -57,7 +57,8 @@ class TimeEquTests(unittest.TestCase):
 
     def test_validation(self):
         for value in (float('nan'), float('inf'), -float('inf'), 10**1000):
-            with self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.assertRaises(error):
                 swisseph.time_equ(value)
         for value in ('2451545', b'2451545'):
             with self.assertRaises(TypeError):

@@ -80,6 +80,8 @@ capi_swe_lun_occult_when_loc(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "diUiOi:swe_lun_occult_when_loc",
                           &start, &ipl, &input_obj, &ifl, &position, &backward))
         return NULL;
+    if (capi_check_ephemeris_jd(start) < 0)
+        return NULL;
     input = PyUnicode_AsUTF8AndSize(input_obj, &length);
     if (input == NULL)
         return NULL;
@@ -93,6 +95,8 @@ capi_swe_lun_occult_when_loc(PyObject *self, PyObject *args)
     }
     if (capi_sequence_to_doubles(position, 3, geopos,
                                  "swe_lun_occult_when_loc", "geopos") < 0)
+        return NULL;
+    if (capi_check_star_number(input, length) < 0)
         return NULL;
     memcpy(star, input, (size_t) length);
     code = swe_lun_occult_when_loc(start, (int32) ipl, star, (int32) ifl,

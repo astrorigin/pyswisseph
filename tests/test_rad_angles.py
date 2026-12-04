@@ -52,5 +52,5 @@ class RadAngleTests(unittest.TestCase):
             capi.swe_radnorm(x=1)
         with self.assertRaises(TypeError):
             capi.swe_rad_midp(x1=1, x0=0)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(OverflowError):
             swisseph.radnorm(10**1000)

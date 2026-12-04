@@ -42,7 +42,8 @@ class GetAyanamsaExTests(unittest.TestCase):
 
     def test_invalid_inputs(self):
         for value in (float("nan"), float("inf"), float("-inf"), 2**1024):
-            with self.subTest(value=value), self.assertRaises(ValueError):
+            error = OverflowError if value == 2**1024 else ValueError
+            with self.subTest(value=value), self.assertRaises(error):
                 swisseph.get_ayanamsa_ex(value, 0)
         for value in ("2451545", b"2451545", None):
             with self.subTest(value=value), self.assertRaises(TypeError):

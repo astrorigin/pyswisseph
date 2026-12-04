@@ -89,7 +89,8 @@ class VisLimitMagTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             swisseph.vis_limit_mag(self.jd, (0, 0), 'Venus')
         for value in (float('nan'), float('inf'), 10**1000):
-            with self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.assertRaises(error):
                 swisseph.vis_limit_mag(value, self.site, 'Venus')
         # A fixed-star name retains its comma designation's case.
         raw = capi.swe_vis_limit_mag(self.jd, self.site, self.atmosphere, self.observer,

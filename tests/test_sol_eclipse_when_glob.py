@@ -74,7 +74,8 @@ class SolEclipseWhenGlobTests(unittest.TestCase):
                 swisseph.sol_eclipse_when_glob(2451545)
         self.assertEqual((caught.exception.xx, caught.exception.serr), ((42.0,) * 10, "failure"))
         for value in (float("nan"), float("inf"), 1e200, 10**1000):
-            with self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.assertRaises(error):
                 swisseph.sol_eclipse_when_glob(value)
         for mask in (-1, capi.SE_ECL_CENTRAL, 1 << 20):
             with self.assertRaises(ValueError):

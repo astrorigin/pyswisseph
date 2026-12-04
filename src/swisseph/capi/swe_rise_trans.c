@@ -74,6 +74,8 @@ capi_swe_rise_trans(PyObject *self, PyObject *args)
                           &ipl, &pyname, &iflag, &rsmi, &pygeopos,
                           &atpress, &attemp))
         return NULL;
+    if (capi_check_ephemeris_jd(t_ut) < 0)
+        return NULL;
     if (pyname != Py_None) {
         Py_ssize_t length;
         const char *input = PyUnicode_AsUTF8AndSize(pyname, &length);
@@ -88,6 +90,8 @@ capi_swe_rise_trans(PyObject *self, PyObject *args)
                             "starname exceeds 2 * SE_MAX_STNAME UTF-8 bytes");
             return NULL;
         }
+        if (capi_check_star_number(input, length) < 0)
+            return NULL;
         memcpy(star, input, (size_t) length);
         starname = star;
     }

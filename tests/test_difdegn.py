@@ -23,8 +23,9 @@ class DifdegnTests(unittest.TestCase):
     def test_invalid_inputs(self):
         for first, second in ((float('nan'), 0), (0, float('inf')),
                               (1.7e308, -1.7e308), (2**1024, 0)):
+            error = OverflowError if first == 2**1024 else ValueError
             with self.subTest(first=first, second=second):
-                with self.assertRaises(ValueError):
+                with self.assertRaises(error):
                     swisseph.difdegn(first, second)
         for first, second in (('0', 0), (0, None)):
             with self.assertRaises(TypeError):

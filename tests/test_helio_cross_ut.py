@@ -70,10 +70,11 @@ class HelioCrossUtTests(unittest.TestCase):
             capi.swe_helio_cross_ut(1 << 100, 90, 2451545, 4, 1)
         for index in (1, 2):
             for value in (float("nan"), float("inf"), 10 ** 1000):
+                error = OverflowError if value == 10**1000 else ValueError
                 args = [constants.SE_MARS, 90, 2451545]
                 args[index] = value
                 with self.subTest(index=index, value=str(value)[:20]):
-                    with self.assertRaises(ValueError):
+                    with self.assertRaises(error):
                         swisseph.helio_cross_ut(*args)
         for flag in (constants.SEFLG_XYZ, constants.SEFLG_EQUATORIAL,
                      constants.SEFLG_RADIANS):

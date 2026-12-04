@@ -56,9 +56,10 @@ class RefracExtendedTests(unittest.TestCase):
     def test_validation(self):
         for index, value in ((0, -91), (0, 91), (1, -1), (2, -1), (3, -273),
                              (4, float("nan")), (1, float("inf")), (0, 10**1000)):
+            error = OverflowError if value == 10**1000 else ValueError
             args = [10, 1000, 1010, 10, 0.0065, capi.SE_TRUE_TO_APP]
             args[index] = value
-            with self.subTest(index=index, value=str(value)[:15]), self.assertRaises(ValueError):
+            with self.subTest(index=index, value=str(value)[:15]), self.assertRaises(error):
                 swisseph.refrac_extended(*args)
         with self.assertRaises(TypeError):
             swisseph.refrac_extended("10", 1000, 1010, 10, 0.0065, 0)

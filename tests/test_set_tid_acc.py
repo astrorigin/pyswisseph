@@ -63,7 +63,8 @@ for reset in (lambda: capi.swe_close(),
             self.assertIsNone(legacy.set_tid_acc(acc=-25.8))
             call.assert_called_with(-25.8)
         for value in (float("nan"), float("inf"), -float("inf"), 10**1000):
-            with self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.assertRaises(error):
                 swisseph.set_tid_acc(value)
         with self.assertRaises(TypeError):
             swisseph.set_tid_acc("-25")

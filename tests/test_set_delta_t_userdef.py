@@ -54,7 +54,8 @@ assert capi.swe_deltat_ex(jd, flags)[0] == -0.25
             self.assertIsNone(swisseph.set_delta_t_userdef(constants.SE_DELTAT_AUTOMATIC))
             call.assert_called_with(constants.SE_DELTAT_AUTOMATIC)
         for value in (float("nan"), float("inf"), float("-inf"), 10**1000):
-            with self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.assertRaises(error):
                 swisseph.set_delta_t_userdef(value)
         with self.assertRaises(TypeError):
             swisseph.set_delta_t_userdef("0.5")

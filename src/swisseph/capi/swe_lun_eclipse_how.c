@@ -59,6 +59,8 @@ capi_swe_lun_eclipse_how(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "diO:swe_lun_eclipse_how",
                           &tjd_ut, &ifl, &position))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd_ut) < 0)
+        return NULL;
     if (position != Py_None) {
         if (capi_sequence_to_doubles(position, 3, geopos,
                                      "swe_lun_eclipse_how", "geopos") < 0)

@@ -58,7 +58,8 @@ class SolEclipseWhereTests(unittest.TestCase):
                 legacy.sol_eclipse_where(2451545)
             self.assertEqual(str(caught.exception), 'swisseph.sol_eclipse_where: failure')
         for value in (float('nan'), float('inf'), -float('inf'), 10**1000):
-            with self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.assertRaises(error):
                 swisseph.sol_eclipse_where(value)
         for function in (swisseph.sol_eclipse_where, legacy.sol_eclipse_where):
             with self.assertRaises(TypeError):

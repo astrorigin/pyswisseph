@@ -100,7 +100,8 @@ class NodApsTests(unittest.TestCase):
                 self.assertEqual(call.call_args.args, (2451545, capi.SE_MARS,
                                  capi.SEFLG_SWIEPH | capi.SEFLG_SPEED, capi.SE_NODBIT_MEAN))
             for value in (float("nan"), float("inf"), 10**1000):
-                with self.assertRaises(ValueError):
+                error = OverflowError if value == 10**1000 else ValueError
+                with self.assertRaises(error):
                     py_fn(value, capi.SE_MARS)
             with self.assertRaises(TypeError):
                 py_fn("2451545", capi.SE_MARS)

@@ -72,7 +72,8 @@ class MooncrossNodeUtTests(unittest.TestCase):
 
     def test_validation(self):
         for value in (float("nan"), float("inf"), 10 ** 1000):
-            with self.subTest(value=str(value)[:15]), self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.subTest(value=str(value)[:15]), self.assertRaises(error):
                 swisseph.mooncross_node_ut(value)
         for flag in (capi.SEFLG_EQUATORIAL, capi.SEFLG_XYZ, capi.SEFLG_RADIANS):
             with self.subTest(flag=flag), self.assertRaises(ValueError):

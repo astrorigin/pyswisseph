@@ -61,6 +61,8 @@ capi_swe_sol_eclipse_how(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "diO:swe_sol_eclipse_how",
                           &tjd_ut, &ifl, &position))
         return NULL;
+    if (capi_check_ephemeris_jd(tjd_ut) < 0)
+        return NULL;
     if (capi_sequence_to_doubles(position, 3, geopos,
                                  "swe_sol_eclipse_how", "geopos") < 0)
         return NULL;

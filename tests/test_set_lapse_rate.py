@@ -47,7 +47,8 @@ assert capi.swe_rise_trans_true_hor(*args)[2] == baseline[2]
             self.assertIsNone(legacy.set_lapse_rate(lrate=0.02))
             call.assert_called_with(0.02)
         for value in (float("nan"), float("inf"), float("-inf"), 10**1000):
-            with self.assertRaises(ValueError):
+            error = OverflowError if value == 10**1000 else ValueError
+            with self.assertRaises(error):
                 swisseph.set_lapse_rate(value)
         with self.assertRaises(TypeError):
             swisseph.set_lapse_rate("0.0065")

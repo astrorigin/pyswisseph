@@ -40,6 +40,8 @@ capi_swe_lat_to_lmt(PyObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "dd:swe_lat_to_lmt", &input, &geolon))
         return NULL;
+    if (capi_check_ephemeris_jd(input - geolon / 360.0) < 0)
+        return NULL;
     code = swe_lat_to_lmt(input, geolon, &output, serr);
     return Py_BuildValue("idN", (int) code, output, capi_decode_serr(serr));
 }

@@ -87,7 +87,8 @@ assert geo[1][5] > 0 and topo[1][5] > 0 and geo[1][5] != topo[1][5]
                 self.assertEqual(old_fn(2451545, capi.SE_MARS), (0.0,) * 20)
                 self.assertEqual(call.call_args.args, (2451545, capi.SE_MARS, capi.SEFLG_SWIEPH))
             for value in (float("nan"), float("inf"), 10**1000):
-                with self.assertRaises(ValueError):
+                error = OverflowError if value == 10**1000 else ValueError
+                with self.assertRaises(error):
                     py_fn(value, capi.SE_MARS)
             with self.assertRaises(TypeError):
                 raw_fn(tjd_et=2451545, ipl=4, iflag=4)

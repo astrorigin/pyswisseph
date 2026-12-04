@@ -78,9 +78,10 @@ class SolcrossTests(unittest.TestCase):
             raw = getattr(capi, 'swe_solcross' + suffix)
             for index in (0, 1):
                 for value in (float('nan'), float('inf'), 10**1000):
+                    error = OverflowError if value == 10**1000 else ValueError
                     args = [90, 2451545]
                     args[index] = value
-                    with self.assertRaises(ValueError):
+                    with self.assertRaises(error):
                         python(*args)
             for flag in (capi.SEFLG_XYZ, capi.SEFLG_RADIANS,
                          capi.SEFLG_HELCTR, capi.SEFLG_BARYCTR):
