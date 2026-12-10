@@ -2,22 +2,51 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import os
+import pickle
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from typing import get_type_hints
 
 from ephemeris_data import find_ephemeris_path
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import ArcusVisionisResult
 
 
 class TopoArcusVisionisTests(unittest.TestCase):
     jd = 2452275.5
     site = (121.34, 43.57, 100)
     scalars = (-4.0, 130.0, 10.0, 127.0, 291.0, 9.0)
+
+    def test_named_result(self):
+        fn = swisseph.topo_arcus_visionis
+        self.assertIs(get_type_hints(fn)["return"], ArcusVisionisResult)
+        result = fn(self.jd, self.site, *self.scalars, flags=capi.SEFLG_MOSEPH)
+        raw = capi.swe_topo_arcus_visionis(self.jd, self.site, (0,) * 4, (0,) * 6,
+                                           capi.SEFLG_MOSEPH, *self.scalars)
+        self.assertIs(type(result), ArcusVisionisResult)
+        self.assertIs(type(result.atmosphere), swisseph.types.AtmosphericConditions)
+        self.assertIs(type(result.observer), swisseph.types.ObserverParameters)
+        code, arcus, atmosphere, observer, message = result
+        self.assertEqual((result.return_code, result.arcus, result.atmosphere,
+                          result.observer, result.message), raw)
+        self.assertEqual((code, arcus, atmosphere, observer, message), raw)
+        self.assertEqual((len(atmosphere), len(observer)), (4, 6))
+        self.assertEqual(result[1], arcus)
+        self.assertEqual(hash(result), hash(raw))
+        restored = pickle.loads(pickle.dumps(result))
+        self.assertIs(type(restored), ArcusVisionisResult)
+        self.assertIs(type(restored.atmosphere), swisseph.types.AtmosphericConditions)
+        self.assertIs(type(restored.observer), swisseph.types.ObserverParameters)
+        self.assertEqual(restored, result)
+        raw = (0, 99.0, (2.0,) * 4, (3.0,) * 6, "warning")
+        with patch.object(capi, "swe_topo_arcus_visionis", return_value=raw):
+            result = fn(self.jd, self.site, *self.scalars)
+            self.assertEqual((result.arcus, result.message), (99.0, "warning"))
 
     def test_calculation_and_defaults(self):
         raw = capi.swe_topo_arcus_visionis(self.jd, self.site, (0,) * 4, (0,) * 6,
@@ -83,22 +112,37 @@ class TopoArcusVisionisTests(unittest.TestCase):
             env['SE_EPHE_PATH'] = directory
             script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 status, _, warning = capi.swe_calc_ut(2452275.5, capi.SE_SUN, capi.SEFLG_SWIEPH)
-assert status & capi.SEFLG_MOSEPH and not status & capi.SEFLG_SWIEPH and warning, (status, warning)
+check(status == capi.SEFLG_MOSEPH and "using Moshier eph." in warning, (status, warning))
 code, arcus, atm, obs, message = capi.swe_topo_arcus_visionis(2452275.5, (121.34,43.57,100), (0,)*4, (0,)*6, capi.SEFLG_SWIEPH, -4, 130, 10, 127, 291, 9)
-assert (code == 0 and arcus >= 10) or (code == -1 and message), (code, message)
+check((code == 0 and arcus >= 10) or (code == -1 and message), (code, message))
 '''
-            subprocess.run([sys.executable, '-c', script], env=env, check=True)
+            subprocess.run([sys.executable, '-c', script], env=env, check=True,
+                           timeout=60)
 
     def test_tidal_state_in_fresh_process(self):
         script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 capi.swe_set_tid_acc(capi.SE_TIDAL_AUTOMATIC)
 code, arcus, atmo, obs, msg = capi.swe_topo_arcus_visionis(2452275.5, (121.34,43.57,100), (0,)*4, (0,)*6, capi.SEFLG_MOSEPH, -4, 130, 10, 127, 291, 9)
-assert code == 0, msg
-assert capi.swe_get_tid_acc() != 0
+check(code == 0, msg)
+check(capi.swe_get_tid_acc() == capi.SE_TIDAL_MOSEPH)   # automatic, Moshier
 '''
-        subprocess.run([sys.executable, '-c', script], check=True)
+        subprocess.run([sys.executable, '-c', script], check=True, timeout=60)
 
     def test_swiss_ephemeris_optional(self):
         data = find_ephemeris_path("sepl_18.se1")
@@ -108,10 +152,17 @@ assert capi.swe_get_tid_acc() != 0
         env['SE_EPHE_PATH'] = str(data)
         script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 capi.swe_set_ephe_path(None)
 status, _, warning = capi.swe_calc_ut(2452275.5, capi.SE_SUN, capi.SEFLG_SWIEPH)
-assert status & capi.SEFLG_SWIEPH and not warning, (status, warning)
+check(status & capi.SEFLG_SWIEPH and not warning, (status, warning))
 code, arcus, atm, obs, msg = capi.swe_topo_arcus_visionis(2452275.5, (121.34,43.57,100), (0,)*4, (0,)*6, capi.SEFLG_SWIEPH, -4, 130, 10, 127, 291, 9)
-assert code == 0 and not msg and arcus >= 10, (code, msg, arcus)
+check(code == 0 and not msg and arcus >= 10, (code, msg, arcus))
 '''
-        subprocess.run([sys.executable, '-c', script], env=env, check=True)
+        subprocess.run([sys.executable, '-c', script], env=env, check=True, timeout=60)

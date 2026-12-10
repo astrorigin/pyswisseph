@@ -2,19 +2,44 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import os
+import pickle
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from typing import get_type_hints
 
 from ephemeris_data import find_ephemeris_path
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import SolarTimeResult
 
 
 class SolarTimeConversionTests(unittest.TestCase):
+    def test_named_results(self):
+        for name in ("lat_to_lmt", "lmt_to_lat"):
+            function = getattr(swisseph, name)
+            raw = getattr(capi, "swe_" + name)
+            with self.subTest(name=name):
+                self.assertIs(get_type_hints(function)["return"], SolarTimeResult)
+                result = function(2451545.0, 8.55)
+                expected = raw(2451545.0, 8.55)
+                self.assertIs(type(result), SolarTimeResult)
+                code, julian_day, message = result
+                self.assertEqual((result.return_code, result.julian_day,
+                                  result.message), (code, julian_day, message))
+                self.assertEqual(result[1], julian_day)
+                self.assertEqual(result, expected)
+                self.assertEqual(hash(result), hash(expected))
+                restored = pickle.loads(pickle.dumps(result))
+                self.assertIs(type(restored), SolarTimeResult)
+                self.assertEqual(restored, result)
+                with patch.object(capi, "swe_" + name,
+                                  return_value=(0, 42.0, "warning")):
+                    self.assertEqual(function(2451545, 0).message, "warning")
+
     def test_historical_examples(self):
         code, lmt, message = swisseph.lat_to_lmt(tjd_lat=2452275.4978254, geolon=121.34)
         self.assertEqual(code, 0, message)
@@ -63,24 +88,39 @@ class SolarTimeConversionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             script = """
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 for function in (capi.swe_lat_to_lmt, capi.swe_lmt_to_lat):
     code, result, message = function(2451545.0, 8.55)
-    assert code == 0 and isinstance(result, float), (code, result, message)
-    assert message, (code, result, message)
+    check(code == 0 and isinstance(result, float), (code, result, message))
+    check("using Moshier eph." in message, (code, result, message))
 """
             env = os.environ.copy()
             env["SE_EPHE_PATH"] = directory
-            subprocess.run([sys.executable, "-c", script], env=env, check=True)
+            subprocess.run([sys.executable, "-c", script], env=env, check=True,
+                           timeout=60)
         path = find_ephemeris_path("sepl_18.se1")
         if path is None:
             self.skipTest("Swiss Ephemeris planetary data unavailable")
         env["SE_EPHE_PATH"] = str(path)
         script = """
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 code, _, message = capi.swe_calc(2451545.0, capi.SE_SUN, capi.SEFLG_SWIEPH)
-assert code & capi.SEFLG_SWIEPH and not message, (code, message)
+check(code & capi.SEFLG_SWIEPH and not message, (code, message))
 for function in (capi.swe_lat_to_lmt, capi.swe_lmt_to_lat):
     code, result, message = function(2451545.0, 8.55)
-    assert code == 0 and isinstance(result, float), (code, result, message)
+    check(code == 0 and isinstance(result, float), (code, result, message))
 """
-        subprocess.run([sys.executable, "-c", script], env=env, check=True)
+        subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)

@@ -2,19 +2,37 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import os
+import pickle
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from typing import get_type_hints
 
 from ephemeris_data import find_ephemeris_path
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import TimeEquationResult
 
 
 class TimeEquTests(unittest.TestCase):
+    def test_named_result(self):
+        self.assertIs(get_type_hints(swisseph.time_equ)["return"], TimeEquationResult)
+        result = swisseph.time_equ(2451545.0)
+        expected = capi.swe_time_equ(2451545.0)
+        self.assertIs(type(result), TimeEquationResult)
+        code, equation, message = result
+        self.assertEqual((result.return_code, result.equation_days,
+                          result.message), (code, equation, message))
+        self.assertEqual(result[1], equation)
+        self.assertEqual(result, expected)
+        self.assertEqual(hash(result), hash(expected))
+        restored = pickle.loads(pickle.dumps(result))
+        self.assertIs(type(restored), TimeEquationResult)
+        self.assertEqual(restored, result)
+
     def test_reference_and_layers(self):
         jd = 2452275.5
         code, equation, message = capi.swe_time_equ(jd)
@@ -41,6 +59,7 @@ class TimeEquTests(unittest.TestCase):
     def test_errors_and_warnings(self):
         with patch.object(capi, 'swe_time_equ', return_value=(0, 0.125, 'warning')):
             self.assertEqual(swisseph.time_equ(2451545), (0, 0.125, 'warning'))
+            self.assertEqual(swisseph.time_equ(2451545).message, 'warning')
             self.assertEqual(legacy.time_equ(2451545), 0.125)
         with patch.object(capi, 'swe_time_equ', return_value=(-3, 0.25, 'failure')):
             with self.assertRaises(swisseph.SwissEphemerisError) as caught:
@@ -74,13 +93,21 @@ class TimeEquTests(unittest.TestCase):
             env['SE_EPHE_PATH'] = directory
             script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 code, equation, message = capi.swe_time_equ(2452275.5)
-assert code == 0 and abs(equation + 0.0022853565661411796) < 0.000001
-assert 'Moshier' in message, message
+check(code == 0 and abs(equation + 0.0022853565661411796) < 0.000001)
+check('Moshier' in message, message)
 flags, _, warning = capi.swe_calc_ut(2452275.5, capi.SE_SUN, capi.SEFLG_SWIEPH)
-assert flags & capi.SEFLG_MOSEPH and warning, (flags, warning)
+check(flags == capi.SEFLG_MOSEPH and "using Moshier eph." in warning, (flags, warning))
 '''
-            subprocess.run([sys.executable, '-c', script], env=env, check=True)
+            subprocess.run([sys.executable, '-c', script], env=env, check=True,
+                           timeout=60)
 
     def test_swiss_ephemeris_optional(self):
         data = find_ephemeris_path("sepl_18.se1")
@@ -90,11 +117,18 @@ assert flags & capi.SEFLG_MOSEPH and warning, (flags, warning)
         env['SE_EPHE_PATH'] = str(data)
         script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 capi.swe_set_ephe_path(None)
 flags, _, warning = capi.swe_calc_ut(2452275.5, capi.SE_SUN, capi.SEFLG_SWIEPH)
-assert flags & capi.SEFLG_SWIEPH and not warning, (flags, warning)
+check(flags & capi.SEFLG_SWIEPH and not warning, (flags, warning))
 code, equation, message = capi.swe_time_equ(2452275.5)
-assert code == 0 and not message, (code, message)
-assert abs(equation - (-0.0022853565661411796)) < 0.0000001, equation
+check(code == 0 and not message, (code, message))
+check(abs(equation - (-0.0022853565661411796)) < 0.0000001, equation)
 '''
-        subprocess.run([sys.executable, '-c', script], env=env, check=True)
+        subprocess.run([sys.executable, '-c', script], env=env, check=True, timeout=60)

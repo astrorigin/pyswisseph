@@ -29,6 +29,20 @@ rst_epilog = (
     f".. |wrapper-date-code| replace:: {swisseph.__version__}\n"
 )
 extensions = ["sphinx.ext.autodoc"]
+# Show the public aliases by name in signatures and field types.
+autodoc_type_aliases = {
+    "FloatLike": "swisseph.types.FloatLike",
+    "PositionCoordinates": "swisseph.types.PositionCoordinates",
+}
+# Signature annotations link types as classes. The aliases are documented as
+# data, and the standard library has no inventory without intersphinx.
+nitpick_ignore = [
+    ("py:class", name) for name in (
+        "FloatLike", "swisseph.types.FloatLike",
+        "PositionCoordinates", "swisseph.types.PositionCoordinates",
+        "collections.abc.Iterable", "os.PathLike",
+    )
+]
 exclude_patterns = ["_build"]
 html_theme = "classic"
 

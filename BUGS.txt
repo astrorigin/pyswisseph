@@ -7,6 +7,13 @@ not been verified unless an entry says otherwise. Source paths are relative
 to this repository. "No report recorded" describes this log, not the
 upstream issue tracker.
 
+For each entry, record its classification, affected versions and functions,
+severity, consequences, native paths, evidence, wrapper mitigation, proposed
+upstream fix, and reporting and resolution status. Keep documented
+limitations separate from confirmed defects. Mark suspected issues as such
+until the evidence supports a stronger classification. Record upstream
+report links and fixed revisions when available.
+
 For C examples that call libswe, include <swephexp.h>, <stdio.h> and
 <math.h>, place the statements in main(), and link with libswe and libm.
 Examples for unsafe conversions or accesses show how to verify the unsafe
@@ -48,7 +55,9 @@ Issue and severity: High. Ephemeris filename generation converts a
 Julian day to calendar fields stored as C integers. The fast heliacal
 rise/set path converts the Julian day itself to int. A non-finite or
 out-of-range value makes a floating-point-to-integer conversion undefined.
-Dates computed internally also need range checks.
+Dates computed internally also need range checks. The wrapper margins
+cover the identified paths and do not prove that every native intermediate
+is safe.
 Reproduction (C, range checks only): The calendar year implied by 1e100
 Julian days exceeds INT_MAX. NAN fails the finiteness check for either
 conversion. Include <limits.h>.
@@ -109,7 +118,9 @@ the following prints 0. Include <limits.h> and <stdlib.h>.
 Source: libswe/sweph.c, fixstar_format_search_name(), search_star_in_list()
 and swi_fixstar_load_record().
 Wrapper mitigation: The CAPI fixed-star name guard checks the normalized
-numeric prefix before calling libswe.
+numeric prefix before calling libswe. The heliacal wrappers separately
+check DeterObject() numeric asteroid prefixes, including room for adding
+SE_AST_OFFSET.
 Suggested upstream fix: Use a checked integer conversion, verify its
 result, and return ERR for out-of-range catalogue numbers.
 Status: Open. No upstream report or fix recorded.
@@ -140,7 +151,11 @@ Wrapper mitigation: The Python docstring describes the behavior and the
 wrapper preserves the actual returned flags. Strict filtering is deferred.
 Suggested upstream fix: Default the centrality bits only when omitted,
 and test explicit central and noncentral masks with multiple event types.
-Status: Open. No upstream report or fix recorded.
+Status: Open. No upstream report recorded. libswe 3.00.00 (swisseph3
+b092d62, change dated 27-nov-2026) adds the centrality bits only when
+both are omitted. Verified by execution with the mask above: libswe
+3.00.00 returns SE_ECL_TOTAL | SE_ECL_CENTRAL, 2.10.04 returns
+SE_ECL_PARTIAL | SE_ECL_NONCENTRAL.
 
 
 SWE-006  Fixed-offset time conversion can move a minute boundary
@@ -171,8 +186,8 @@ Status: Open. No upstream report or fix recorded.
 
 SWE-007  Character classification of UTF-8 bytes in fixed-star lookup
 ---------------------------------------------------------------------
-Classification: Suspected upstream portability bug, identified by source
-inspection. No runtime failure has been reproduced.
+Classification: Confirmed ctype domain violation on signed-char targets
+by source inspection. No runtime failure has been reproduced.
 Affected candidate: 2.10.04, swe_fixstar*() with a non-ASCII byte in the
 traditional-name portion, on targets where char is signed.
 Issue and severity: Potential undefined behavior. The native lookup passes
@@ -188,6 +203,8 @@ Source: libswe/sweph.c, fixstar_format_search_name(), search_star_in_list()
 and swi_fixstar_load_record().
 Wrapper mitigation: The fixed-star interface keeps its UTF-8 contract.
 The catalogue-number guard does not address character classification.
+Catalogue loading and search also classify bytes from native files, so
+restricting user-supplied names alone would leave paths exposed.
 Suggested upstream fix: Convert each byte to unsigned char before using
 ctype functions, or use explicit ASCII tests where the grammar is ASCII.
 Status: Investigation open. No upstream report or fix recorded.
@@ -196,11 +213,15 @@ Status: Investigation open. No upstream report or fix recorded.
 SWE-008  Extended refraction has no real horizon dip below sea level
 -------------------------------------------------------------------
 Classification: Documented model limitation, observed by execution.
-Affected: 2.10.04, swe_refrac_extended().
+Affected: 2.10.04, swe_refrac_extended() and swe_rise_trans_true_hor()
+when its slow path computes automatic horizon dip (horhgt == -100).
 Issue and severity: Low. For a negative observer altitude the spherical
 horizon model can produce NaN in the dip field while returning a finite
 refracted altitude. The observer altitude is distinct from the body's
-apparent or true altitude.
+apparent or true altitude. Several native eclipse, occultation, rise/set
+and heliacal paths accept observer altitudes down to -500 m. That input
+range does not guarantee that automatic horizon dip is defined. Supply a
+fixed horizon altitude for rise/set calculations to avoid this formula.
 Reproduction (C): The following prints 1.
 
     double details[20];
@@ -250,3 +271,756 @@ Call set_topo() again before computing for the original site.
 Suggested upstream action: For a future API, consider an explicit
 observer argument or a context with an independent observer.
 Status: Limitation retained. No upstream report recorded.
+
+
+SWE-010  SE_ECL_NUT coordinate flags and three-point speed calculation
+-----------------------------------------------------------------------
+Classification: Confirmed upstream bugs by source inspection; coordinate
+flag results also reproduced experimentally.
+Affected: 2.10.04, swe_calc() and swe_calc_ut() with SE_ECL_NUT, plus
+indirect callers described below.
+Issue and severity: Medium for coordinate flags: SEFLG_XYZ or
+SEFLG_EQUATORIAL can select unwritten coordinate slots, yielding zeros or
+stale coordinates from an earlier calculation with a nonnegative status.
+High for the three-point speed path: swecalc() writes only four values,
+but denormalize_positions() and calc_speed() read other elements of
+uninitialized stack arrays. This is
+undefined behavior; it can also overwrite nutation in obliquity and return
+unreliable values. Separately, NONUT suppresses swi_check_nutation() but
+swecalc() reads the cached nutation anyway. With a fresh cache it can
+return zero nutation, or with a warm cache use another date's nutation.
+J2000 and SIDEREAL imply NONUT. On the safe single-point SPEED path the
+output copy can put unrelated shared-cache values in indices 4 and 5.
+SEFLG_SPEED3 selects the unsafe path, as can SEFLG_SPEED with
+SEFLG_TOPOCTR and without SEFLG_NOABERR. SEFLG_SPEED overrides SEFLG_SPEED3
+when both are supplied, subject to that topocentric condition.
+swe_calc_ut() and swe_calc_pctr() normalize flags before entering the
+calculation, so TRUEPOS also suppresses the implicit topocentric trigger.
+swe_calc_pctr() first calculates SE_ECL_NUT even for distinct ordinary
+bodies. swe_gauquelin_sector() methods 0 and 1 can call swe_calc() for
+SE_ECL_NUT when no fixed star is supplied. The heliocentric crossing
+routines add SEFLG_SPEED before calling their TT or UT calculation. The
+broader rejection of SE_ECL_NUT in those routines (SWE-011) also blocks
+this three-point speed path.
+Reproduction (C, safe coordinate-flag case):
+
+    double x[6];
+    char serr[256];
+    int32 ret = swe_calc(2451545.0, SE_ECL_NUT,
+                         SEFLG_MOSEPH | SEFLG_EQUATORIAL, x, serr);
+    printf("flags=%d angles=%g,%g,%g,%g,%g,%g message=%s\n",
+           (int) ret, x[0], x[1], x[2], x[3], x[4], x[5], serr);
+
+The three-point case is not executed in this reproducer because its native
+behavior is undefined. The usual result without the coordinate flag gives
+four angles followed by two zeros with no speed flag. To observe stale
+nutation, prime the cache with swe_calc(2453545.0, SE_ECL_NUT, 0, x, serr),
+then request SE_ECL_NUT for 2451546.0 using SEFLG_NONUT. For the tail,
+calculate SE_CUPIDO at 2451545.0 with SEFLG_SWIEPH | SEFLG_SPEED, then
+request SE_ECL_NUT at 2451546.0 with the same flags. Both use the shared
+saved-coordinate buffer. The same patterns apply to swe_calc_ut().
+Source: libswe/sweph.c, swecalc_1() flag handling, cache selection and
+end_swe_calc; swecalc() SE_ECL_NUT branch; denormalize_positions() and
+calc_speed(). swe_calc_ut() delegates to swe_calc().
+Wrapper mitigation: CAPI raises ValueError before unsafe direct or
+indirect calls. The same guard applies through the Python and legacy
+interfaces. Python names only the four meaningful values of ordinary
+obliquity and nutation results. It keeps all six slots unlabeled when
+equatorial, Cartesian or effective NONUT flags make the angles
+unreliable. Ordinary tests cover the guard, and the opt-in upstream
+suite records zero or stale outputs without requiring the defect.
+Suggested upstream fix: Handle SE_ECL_NUT separately before coordinate
+selection and three-point speed processing; define or reject unsupported
+flag combinations, avoid uninitialized reads, and return a diagnostic for
+unsupported requests.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-011  Heliocentric crossings can divide by zero speed
+-----------------------------------------------------------------
+Classification: Confirmed upstream bug by source inspection and safe
+single-date calculations. The crossing solver was not run with these inputs.
+Affected: 2.10.04, swe_helio_cross() and swe_helio_cross_ut().
+Issue and severity: High. The solver adds SEFLG_HELCTR and SEFLG_SPEED.
+It uses x[0] as longitude and divides the angular error by x[3] to update
+the trial date. With SE_ECL_NUT those slots contain true obliquity and
+nutation in obliquity. The divisor can be zero, yielding an infinite or
+NaN date on IEEE floating-point builds. The loop checks neither the
+divisor nor the resulting date and has no iteration limit. A NaN error
+fails the convergence test. The coordinate-slot and three-point speed
+defects in SWE-010 are separate and can also affect this path.
+Reproduction (C, single-date calculation only): In a fresh process,
+each calculation below returns a nonnegative status and x[3] == 0.
+Do not pass these arguments to the crossing solver.
+
+    double x[6];
+    char serr[256];
+    int32 flags = SEFLG_MOSEPH | SEFLG_HELCTR | SEFLG_SPEED | SEFLG_NONUT;
+    int32 rc = swe_calc(2451545.0, SE_ECL_NUT, flags, x, serr);
+    printf("TT status=%d divisor=%g\n", (int) rc, x[3]);
+    swe_close();
+    rc = swe_calc_ut(2451545.0, SE_ECL_NUT, flags, x, serr);
+    printf("UT status=%d divisor=%g\n", (int) rc, x[3]);
+
+Topocentric inputs: plaus_iflag() clears SEFLG_HELCTR when SEFLG_TOPOCTR
+is set. This happens inside swecalc() in TT and before swe_calc() in UT.
+The search then uses non-heliocentric coordinates. In safe single-date
+checks at J2000, adding SEFLG_TOPOCTR to the forced heliocentric and speed
+flags returned zero speed for Earth in both TT and UT. Mars retained a
+nonzero speed but changed to topocentric output. The crossing algorithm
+can divide by zero for Earth without any SE_ECL_NUT involvement.
+Sun remapping: The crossing entry points check the original identifier.
+swecalc_1() later remaps IDs in the planetary moon range by subtracting
+SE_PLMOON_OFFSET and dividing by 100. IDs 9000–9099 become SE_SUN, which
+returns a zero vector with a successful status in heliocentric mode.
+Single-date checks confirmed this at both ends and within the range.
+Remapping is disabled only when all bits of SEFLG_TEST_PLMOON are present
+at the check. The crossing solver supplies SEFLG_HELCTR, and UT
+normalization can supply SEFLG_ICRS in JPL Horizons modes. The full mask
+leaves 9000 invalid and lets 9001–9099 reach raw sepm file lookup. This
+block has no documented heliocentric orbit or supported crossing in that
+test mode. Unsupported identifiers such as SE_FIXSTAR and -2 return a
+native error before the first division.
+Source: libswe/sweph.c, swe_helio_cross(), swe_helio_cross_ut(),
+swecalc_1() body remapping, plaus_iflag() and swecalc() output selection.
+Wrapper mitigation: Both CAPI crossing wrappers raise ValueError for
+SE_ECL_NUT, for SEFLG_TOPOCTR, and for IDs 9000–9099 before calling
+libswe. The range guard applies regardless of the test mask. The Python
+and legacy APIs propagate the exception.
+Suggested upstream fix: Reject bodies that cannot supply heliocentric
+longitude and speed after normalization and remapping. Reject incompatible
+center flags before normalization. Check for zero
+or non-finite divisors and non-finite trial dates, and bound iterations
+with a diagnostic for nonconvergence.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-012  Refraction scalar and details disagree at the horizon dip
+-----------------------------------------------------------------
+Classification: Confirmed non-dangerous upstream discrepancy.
+Affected: 2.10.04, revision 011021bd20deac1b1ecfbc2ecdf81244474a3c65,
+swe_refrac_extended() with SE_APP_TO_TRUE and apparent altitude equal
+to the horizon dip.
+Issue and severity: Low. The scalar can report a converted altitude
+while both detail altitudes repeat the input and the correction is zero.
+Reproduction (C): At sea level the dip compares equal to zero. This
+prints a negative scalar, then zero for the true altitude and correction.
+
+    double details[20];
+    double altitude = swe_refrac_extended(0.0, 0.0, 1013.0, 15.0, 0.0065,
+        SE_APP_TO_TRUE, details);
+    printf("%g %g %g\n", altitude, details[0], details[2]);
+
+Source: libswe/swecl.c, swe_refrac_extended(). The apparent-to-true
+detail branch uses inalt > dip, while the scalar return uses inalt >= dip.
+Wrapper mitigation: Both values are preserved and the discrepancy is
+documented. Python's compact details retain all four populated slots.
+Suggested upstream fix: Use the same inclusive comparison for the scalar
+and details to preserve the documented conversion at equality.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-013  Heliacal phenomena can report incoherent VR windows
+-----------------------------------------------------------
+Classification: Confirmed non-dangerous upstream defect.
+Affected: 2.10.04, swe_heliacal_pheno_ut() VR estimates.
+Issue and severity: Low. The fallback for missing visibility crossings
+can synthesize an endpoint from an unset optimum. Independently, rise/set
+clipping can leave the first endpoint after the last, with a negative
+visibility duration and a nonnegative return code.
+Reproduction (C): In fresh native state, the Venus case gives an
+unavailable optimum and an endpoint near zero. The Moon case gives a
+reversed interval. Reload the zero-initialized observing arrays for each
+call. No ephemeris files are required with the bundled Moshier engine.
+
+    double site[3] = {121.34, 43.57, 100}, atm[4] = {0}, obs[6] = {0};
+    double details[50] = {0};
+    char name[] = "Venus", serr[256] = {0};
+    int32 code = swe_heliacal_pheno_ut(2452275.5, site, atm, obs, name,
+        SE_HELIACAL_SETTING, SEFLG_MOSEPH, details, serr);
+    printf("%d %.12f %.12f %.12f %.12f\n", code, details[12], details[13],
+        details[14], details[24]);
+
+For the Moon case, use name "Moon" and SE_EVENING_FIRST. The reported
+duration was approximately -0.392 days.
+Source: libswe/swehel.c, swe_heliacal_pheno_ut(). Endpoint synthesis
+uses TbVR before checking it, and duration is calculated after clipping
+without checking endpoint ordering.
+Wrapper mitigation: None. Named results preserve the original estimates.
+Suggested upstream fix: Synthesize an endpoint only from a usable optimum
+and mark inverted windows and their durations unavailable.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-014  Visibility-limit transition bit cannot be set
+-----------------------------------------------------
+Classification: Confirmed non-dangerous upstream discrepancy.
+Affected: 2.10.04, swe_vis_limit_mag() and other users of VisLimMagn().
+Issue and severity: Low. The programmer's manual describes bit value 2
+as proximity to the photopic/scotopic transition. In the bundled build
+the bit cannot be set, so callers cannot detect that condition from it.
+Reproduction (source invariant): BNIGHT_FACTOR is 1.0. VisLimMagn()
+requires Bsk to be strictly above BNIGHT / BNIGHT_FACTOR and strictly
+below BNIGHT * BNIGHT_FACTOR. Those bounds coincide.
+Source: libswe/swehel.c, VisLimMagn() and BNIGHT_FACTOR.
+Wrapper mitigation: None. Preserve and document the native status.
+Suggested upstream action: Document that the bit is inactive in this
+build, or define and test a meaningful nonempty transition interval.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-015  Lunar visibility-limit search still includes details
+-------------------------------------------------------------
+Classification: Confirmed upstream documentation discrepancy.
+Affected: 2.10.04, swe_heliacal_ut() with the Moon and the default
+visibility-limit method.
+Issue and severity: Low. SE_HELFLAG_NO_DETAILS is documented as omitting
+the detailed window. The non-lunar visibility-limit branch honors it,
+but the Moon branch still calculates the optimum and endpoints.
+Reproduction (C): This succeeds and fills the optimum and end slots.
+
+    double site[3] = {121.34, 43.57, 100}, atm[4] = {0}, obs[6] = {0};
+    double dates[50] = {0};
+    char name[] = "Moon", serr[256] = {0};
+    int32 code = swe_heliacal_ut(2452275.5, site, atm, obs, name,
+        SE_EVENING_FIRST, SEFLG_MOSEPH | SE_HELFLAG_NO_DETAILS, dates, serr);
+    printf("%d %.9f %.9f %.9f\n", code, dates[0], dates[1], dates[2]);
+
+Source: libswe/swehel.c, heliacal_ut_vis_lim() and moon_event_vis_lim().
+Wrapper mitigation: None. Preserve the lunar outputs and document the
+method-specific behavior.
+Suggested upstream action: Document the lunar exception, or define a
+single-date lunar contract before changing the branch.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-016  Eclipse obscuration can misrepresent coverage
+-----------------------------------------------------
+Classification: Confirmed non-dangerous upstream discrepancy.
+Affected: 2.10.04, shared eclipse_how() geometry used by solar eclipse
+and lunar occultation wrappers.
+Issue and severity: Low. The documented disc-area fraction in attr[2]
+can exceed one for total occultation of a finite disc. The total and
+annular branches both use the squared ratio of apparent lunar radius to
+target radius. In totality the target is fully covered. Separately,
+eclipse_how() assigns 1 to attr[2] when there is no overlap or the target
+has zero apparent radius. The location routines can return the no-event
+value with zero flags. swe_sol_eclipse_how() clears that attribute on
+its zero-flag path.
+Reproduction (C): With Moshier, attr[2] is about 1.118 on 2024-04-08.
+
+    double geopos[10] = {0}, attr[20] = {0};
+    char serr[256] = {0};
+    int32 status = swe_sol_eclipse_where(2460409.2620786, SEFLG_MOSEPH,
+        geopos, attr, serr);
+    printf("%d %.9f %.9f\n", status, attr[1], attr[2]);
+
+For a planetary example, call swe_lun_occult_where() at JD 2460027.938821
+with SE_VENUS and an empty mutable star-name buffer. Its attr[2] is
+approximately 20469. At JD 2451545.0 with Moshier, both
+swe_sol_eclipse_where() and swe_lun_occult_where() for SE_MARS return
+zero flags and attr[2] = 1.
+Source: libswe/swecl.c, eclipse_how(), no-overlap and area branches;
+swe_sol_eclipse_how(), non-event attribute cleanup.
+Wrapper mitigation: The Python API preserves the output and explains
+how it depends on the event flags. The legacy layer keeps its existing
+compatibility behavior.
+Suggested upstream fix: Return 1 for totality, preserve the squared
+radius ratio for annularity, and report no overlap separately from the
+point-source convention.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-017  Lunar self-occultation yields degenerate geometry
+----------------------------------------------------------
+Classification: Confirmed native defect by source inspection and safe
+single-date position comparisons. Severity: high potential execution risk.
+Affected: bundled libswe 2.10.04, swe_lun_occult_where(),
+swe_lun_occult_when_glob(), swe_lun_occult_when_loc().
+Conditions: An empty star name with SE_MOON or an identifier in
+9100–9199. The occultation routines retain only ephemeris flag bits.
+swecalc_1() consequently remaps these identifiers to SE_MOON; swecalc()
+then uses its Moon branch and does not use the original planetary-moon
+identifier. Pluto's asteroid alias maps to Pluto, not the Moon.
+A nonempty star name makes calc_planet_star() use swe_fixstar() instead.
+
+In eclipse_where(), target and Moon are calculated at the same TT epoch
+and in the same coordinate frame. Their separation has zero length.
+Normalizing it divides zero by zero and can produce NaNs or trap when
+floating-point exceptions are enabled. Subsequent geometry, conversion
+of non-finite values to integer types, and unbounded search retries can
+potentially cause undefined behavior or nontermination. Those downstream
+outcomes are potential consequences, not experimentally established here.
+The global search can reach eclipse_where() after conjunction and maximum
+calculations. The local search uses the same target and lunar positions
+in occult_when_loc(), and calls eclipse_where() after a positive search.
+The where function calls eclipse_where() directly.
+
+Safe reproduction of the underlying equality (C):
+
+    double moon[6], target[6];
+    char serr[256] = {0};
+    int32 flags = SEFLG_MOSEPH | SEFLG_XYZ | SEFLG_EQUATORIAL | SEFLG_SPEED;
+    int32 a = swe_calc(2451545.0, SE_MOON, flags, moon, serr);
+    int32 b = swe_calc(2451545.0, SE_PLMOON_OFFSET + 100, flags, target, serr);
+    printf("%d %d %.17g %.17g %.17g\n", (int) a, (int) b,
+           moon[0] - target[0], moon[1] - target[1], moon[2] - target[2]);
+
+Do not execute the degenerate searches for characterization.
+Source: libswe/swecl.c, calc_planet_star(), eclipse_where(),
+swe_lun_occult_when_glob(), occult_when_loc(), swe_lun_occult_when_loc();
+libswe/sweph.c, swecalc_1() remapping and swecalc() Moon branch.
+Wrapper mitigation: CAPI rejects the direct Moon and 9100–9199 with an
+empty star name, before entering libswe. A nonempty star name remains
+accepted. Pythonic and legacy callers inherit the rejection. Legacy's
+local wrapper may set the observer first when FLG_TOPOCTR is supplied.
+Suggested upstream fix: Reject lunar self-occultation, including aliases,
+and handle zero or non-finite separation before normalization.
+Status: Open. No upstream report or fix recorded.
+
+SWE-018  Planetocentric flags can misdescribe the output
+--------------------------------------------------------
+Classification: Confirmed native discrepancies. See the separate source
+observations below for paths whose consequences have not been established.
+Affected: Bundled libswe 2.10.04 (011021b), swe_calc_pctr().
+Severity: Medium for the coordinate and flag discrepancies.
+
+Confirmed behavior:
+- With XYZ and RADIANS, the final angular conversion multiplies Cartesian
+  x and y by pi/180. With SPEED it also multiplies vx and vy by pi/180.
+  The z and vz components keep their original scale. Without SPEED the
+  three velocities are zero. Both output bits remain in the return mask.
+  This affects both ecliptic and equatorial output. For polar output the
+  same conversion correctly applies to the two angles and their rates.
+  swe_calc() instead clears RADIANS for the Cartesian calculation but can
+  restore the requested RADIANS bit in the returned coordinate mask.
+- The result is relative to the explicit center. HELCTR and BARYCTR are
+  removed after flag normalization, which can already have enabled
+  NOABERR and NOGDEFL. TOPOCTR can remain in the returned mask. The
+  configured terrestrial observer does not participate in the subtraction.
+- SWIEPH can remain in the returned mask after fallback. With an empty
+  ephemeris directory, the Mars/Jupiter fixture below succeeds, echoes
+  SWIEPH, and reports Moshier in the diagnostic. Explicit MOSEPH fails
+  with "barycentric Moshier positions are not supported." With only the
+  planetary file present, calls can still succeed with a lunar Moshier
+  fallback, including for Mars/Jupiter.
+- In either operand, SE_ECL_NUT can produce a successful return mask and
+  a plausible-looking vector. It is not a body state. Its internal
+  Cartesian request can read zero or stale cache slots (SWE-010).
+
+Experimental configuration and reproduction:
+Use Swiss files sepl_18.se1 and semo_18.se1 covering the epochs below.
+Include seas_18.se1 for Ceres. The tested files report DE441. In a fresh
+process, set both SE_EPHE_PATH and swe_set_ephe_path() to that directory.
+After each calculation, inspect the diagnostic and file metadata with
+swe_get_current_file_data(). A path alone is insufficient: a missing
+file can still appear there with zero coverage and DE number. Check the
+actual file, coverage at the TT epoch, and a positive DE number. Also
+check the engine bits on the direct swe_calc() operand controls.
+
+    double xyz[6], scaled[6], target[6], center[6];
+    char serr[256];
+    double jd = 2451545.0;
+    int32 f = SEFLG_SWIEPH | SEFLG_TRUEPOS | SEFLG_J2000 | SEFLG_ICRS
+        | SEFLG_EQUATORIAL | SEFLG_XYZ | SEFLG_SPEED;
+    swe_set_ephe_path("/path/to/ephe");
+    int32 a = swe_calc_pctr(jd, SE_MARS, SE_JUPITER, f, xyz, serr);
+    printf("base: %#x %s\n", (unsigned) a, serr);
+    int32 b = swe_calc_pctr(jd, SE_MARS, SE_JUPITER,
+                            f | SEFLG_RADIANS, scaled, serr);
+    printf("scaled: %#x %s\n", (unsigned) b, serr);
+    int32 t = swe_calc(jd, SE_MARS, f | SEFLG_BARYCTR, target, serr);
+    int32 c = swe_calc(jd, SE_JUPITER, f | SEFLG_BARYCTR, center, serr);
+    printf("operands: %#x %#x\n", (unsigned) t, (unsigned) c);
+    for (int i = 0; i < 6; i++)
+        printf("%d %.17g %.17g %.17g\n", i, xyz[i], scaled[i],
+               target[i] - center[i]);
+
+The two requested masks are 0x21932 and 0x23932. The returned masks are
+0x21f72 and 0x23f72. The baseline equatorial Cartesian values are
+(-2.6104612467465382, -2.7351775083598087, -1.1124724481954764,
+ 0.005239813065248766, 0.00793257545366342, 0.003685597456748989).
+The angular conversion changes the first, second, fourth and fifth
+components to (-0.045561143751443205, -0.04773785314737339,
+ 0.00009145199017760743, 0.00013844955982930955), respectively.
+
+Repeat for Moon/Earth and Ceres/Sun, with and without EQUATORIAL, and
+use SPEED or omit it. Without XYZ, compare polar angles and rates
+against an independent Cartesian-to-polar conversion. For ecliptic
+J2000 output, first rotate both position and velocity by mean obliquity.
+All 30 geometric fixtures agreed with the corresponding independent
+vectors or transformations after accounting for the confirmed scaling.
+At TT 2459123.5 the light-time-only position also agreed with a
+retarded-target calculation using the center at reception. Its velocity
+agreed with a two-sided difference within 4e-9 AU/day for that fixture.
+These controls do not verify all apparent or sidereal corrections.
+
+Sidereal state: At TT 2459123.5 for Mars/Jupiter, the same SIDEREAL
+return mask identified different frames after selecting ECL_T0 and
+SSY_PLANE. ECL_T0 can replace both ecliptic and equatorial vectors with
+reference-epoch vectors, even with J2000 requested. SSY_PLANE changes
+the ecliptic output to the solar-system plane and leaves the equatorial
+vector untouched on this tested path. The returned flags do not encode
+the selected sidereal mode.
+
+Other source observations: The native routine primes obliquity and
+nutation with tjd + delta T although its input is TT. The net effect
+depends on subsequent native state updates and was not isolated here.
+The apparent branch overwrites the retarded center calculation status
+with the retarded target status before checking for errors. A failure
+at that intermediate stage was not reproduced.
+
+Confirmed indeterminate reads in the traditional sidereal branch:
+After a successful operand calculation, SIDEREAL selects this branch
+when the effective sidereal mode has neither ECL_T0 nor SSY_PLANE.
+The branch runs before output selection, so XYZ, EQUATORIAL, RADIANS
+and SPEED do not avoid it. At the first 24-element copy, slots 18–23
+and 6–11 contain the equatorial and ecliptic Cartesian states, and
+swi_cartpol_sp() has initialized the ecliptic polar slots 0–5.
+Equatorial polar slots 12–17 are still indeterminate. The code reads
+them as double values into xxsv and reads them again on restore.
+The later equatorial conversion overwrites all six slots before
+arithmetic or output selection can use those values. No indeterminate
+value reaches the result through the inspected data flow. Typed reads
+of indeterminate doubles can still be undefined if their representation
+is a trap (C11 6.2.6.1 paragraph 5). The separate rule for uninitialized
+automatic objects whose addresses are never taken does not establish
+unconditional undefined behavior here, where the array is used through
+pointers. The previous experiments excluded this path, and no runtime
+safety impact has been established for the supported builds.
+
+Initialize xreturn at declaration or save and restore only populated
+slots in libswe. A targeted CAPI rejection would require reliable
+access to the effective native sidereal mode, including changes made
+outside the wrapper. There is no public getter for that mode in the
+bundled API. Do not block all sidereal calls on this evidence.
+
+Source: libswe/sweph.c, swe_calc_pctr(), swecalc_1(), plaus_iflag(),
+swi_trop_ra2sid_lon() and swi_trop_ra2sid_lon_sosy().
+Wrapper mitigation: Python keeps raw six-tuples for XYZ with RADIANS
+and for SE_ECL_NUT operands, preserving native values, flags and
+diagnostics. CAPI guards unsafe SWE-010 paths.
+Suggested upstream fix: Skip angular conversion for Cartesian output,
+define TOPOCTR handling with an explicit center, reject SE_ECL_NUT as
+either operand, and report the engine used by the operand calculations
+and errors from each stage.
+Status: Open. No upstream report or fix recorded.
+
+SWE-019  SE_ECL_NUT indexes planetary tables
+--------------------------------------------
+Classification: Confirmed native out-of-bounds reads.
+Affected: Bundled libswe 2.10.04 (011021b), swe_pheno(), swe_pheno_ut(),
+swe_rise_trans(), swe_rise_trans_true_hor() and swe_gauquelin_sector().
+Severity: Medium. Reads only; no write was found.
+
+Swe_calc() accepts SE_ECL_NUT (-1), so callers that first compute the body
+reach table lookups that assume a real body number:
+- swe_pheno(): pla_diam[ipl] (swecl.c, apparent diameter) and
+  mag_elem[ipl][0] read before the start of their tables. When the stray
+  value is below 99, the magnitude code also reads mag_elem[-1][1..3].
+  The result is garbage in attr[3] and attr[4] with a success code.
+- swe_rise_trans_true_hor() (also reached by swe_rise_trans()): the
+  disc-diameter step reads pla_diam[-1] unless SE_BIT_DISC_CENTER is set.
+  Transits and star names do not reach it. swe_gauquelin_sector() methods 4
+  and 5 call swe_rise_trans() without that bit; methods 2 and 3 set it, and
+  methods 0 and 1 only call swe_calc() (see SWE-010).
+UBSan reports "index -1 out of bounds for type 'double [21]'" (and
+'double [21][4]') at those lines, and the calls return success.
+
+Audit of other body numbers: swe_calc() rejects other negative numbers
+("illegal planet number"). Numbers 21 to 9999 and asteroid numbers give a
+zero diameter and are not indexed. The eclipse and occultation routines clamp
+negative bodies to the Sun. The Sun-to-Pluto fast rise path is limited to
+bodies 0 to 11, and swe_nod_aps() and swe_get_orbital_elements() reject
+negative bodies. Heliacal functions take names, not numbers. Confirmed with
+standalone ASan/UBSan builds of the bundled libswe and of a swisseph3 source
+tree: libswe3 has the same pla_diam and mag_elem reads at the same call sites
+(swecl.c) and the same results for the probes above.
+
+Wrapper mitigation: CAPI raises ValueError for SE_ECL_NUT in swe_pheno(),
+swe_pheno_ut(), rise or set without SE_BIT_DISC_CENTER and without a star
+name, and Gauquelin methods 4 and 5. Valid bodies, remapping and native
+diagnostics for other numbers are unchanged. Pythonic and legacy inherit it.
+Suggested upstream fix: Reject ipl < 0 and ipl beyond the table length before
+indexing pla_diam and mag_elem, or treat SE_ECL_NUT as unsupported.
+Status: Open. No upstream report or fix recorded.
+
+
+SWE-020  Eclipse searches accept masks that can never match
+-----------------------------------------------------------
+Classification: Confirmed upstream bug by execution. Not a memory-safety
+defect: ASan and UBSan report nothing.
+Affected: 2.10.04, swe_sol_eclipse_when_glob(), swe_lun_eclipse_when()
+and swe_lun_occult_when_glob(). Not swe_*_when_loc(), which have no
+eclipse type argument.
+Issue and severity: Medium. A nonzero ifltype that no eclipse can satisfy
+is not rejected. The search walks every lunation until the ephemeris
+ends, then returns ERR with the range error of the last calculation
+("jd ... outside Moshier planet range", "planets eph. file ... upper
+limit"). The message does not mention the mask. Measured CPU time on
+x86_64, -O1: about 1 s forward and 5 s backward with Moshier; 6 s for
+lunar eclipses, 8 to 9 s for solar eclipses and 15 s for occultations
+with the complete
+Swiss Ephemeris file set (13000 BC to AD 17000). The call holds the
+calling thread for that time. For occultations, tret[0] keeps the date of
+the last candidate after the error.
+
+Each function filters candidates by comparing their return flags with the
+mask, so bits it does not recognize are ignored and a mask with no
+satisfiable type rejects every candidate:
+- Solar, global: ifltype == 0 means all types. Centrality bits are
+  added only when the mask is exactly one of SE_ECL_TOTAL, SE_ECL_ANNULAR
+  or SE_ECL_ANNULAR_TOTAL (both bits) or SE_ECL_PARTIAL (NONCENTRAL).
+  Every found eclipse carries a centrality bit. Unmatchable: centrality
+  bits alone (1, 2, 3); combined types without centrality, for example
+  SE_ECL_TOTAL | SE_ECL_ANNULAR (12) or SE_ECL_TOTAL | SE_ECL_PARTIAL
+  (20); a single type plus an unrelated bit, for example SE_ECL_TOTAL |
+  SE_ECL_VISIBLE (132); and SE_ECL_PENUMBRAL or other bits alone (64,
+  128). The manual recommends combining types with both centrality bits
+  and does not say other combinations fail. Only the exact masks
+  PARTIAL | CENTRAL (17) and ANNULAR_TOTAL | NONCENTRAL (34) are rejected.
+- Lunar: centrality bits are removed and annular-only masks are rejected
+  ("annular lunar eclipses don't exist"). A mask that is zero after this
+  normalization means all types, so 1, 2 and 3 search all types. Only
+  masks left with no lunar type, for example SE_ECL_VISIBLE (128) alone,
+  are unmatchable.
+- Occultation, global: centrality bits are added with bitwise tests, so
+  combined types work (see SWE-005 for the resulting broadening).
+  Unmatchable: centrality bits alone (1, 2, 3) for any body, and
+  SE_ECL_PENUMBRAL or other bits alone. For a body other than the Sun,
+  annular types are stripped after the check for annular-only masks.
+  That check compares ifltype instead of ifltype2 with
+  SE_ECL_ANNULAR_TOTAL, so SE_ECL_ANNULAR_TOTAL plus centrality (33, 34,
+  35) and the annular types plus centrality (41, 42, 43) become
+  centrality only and are unmatchable. SE_ECL_ANNULAR |
+  SE_ECL_ANNULAR_TOTAL (40) becomes zero and silently searches all types.
+  SE_ECL_ONE_TRY limits the search to one conjunction and avoids the scan.
+Legitimate rare events are not affected: SE_ECL_PARTIAL for Mars finds a
+partial occultation about 750 years ahead.
+
+Reproduction (C): With Moshier, each call returns -1 after scanning to
+the end of the Moshier range.
+
+    double tret[10];
+    char serr[256];
+    int32 a = swe_sol_eclipse_when_glob(2451545.0, SEFLG_MOSEPH,
+        SE_ECL_TOTAL | SE_ECL_PARTIAL, tret, 0, serr);
+    int32 b = swe_lun_eclipse_when(2451545.0, SEFLG_MOSEPH,
+        SE_ECL_VISIBLE, tret, 0, serr);
+    int32 c = swe_lun_occult_when_glob(2451545.0, SE_MARS, NULL,
+        SEFLG_MOSEPH, SE_ECL_CENTRAL, tret, 0, serr);
+    printf("%d %d %d: %s\n", (int) a, (int) b, (int) c, serr);
+
+Source: libswe/swecl.c, mask normalization at the start of
+swe_sol_eclipse_when_glob(), swe_lun_eclipse_when() and
+swe_lun_occult_when_glob(), and their "eclipse type wanted" filters.
+libswe 3.00.00 (swisseph3 b092d62): the solar and occultation searches
+now add centrality to combined types and give centrality-only masks a
+meaning (all central or all noncentral types). Verified by execution:
+masks 1, 2, 3, 12, 20 and 132 find an eclipse, and occultation masks 1,
+2, 3 and 33 find an occultation of Mars. Masks without any recognized
+type (64 for solar and occultation, 128 for all three) still scan to the
+end of the ephemeris. The ifltype/ifltype2 comparison is unchanged.
+Wrapper mitigation: CAPI and legacy pass the mask unchanged; the search
+terminates and is memory safe, and libswe3 changes which masks are
+meaningful. Pythonic solar and lunar searches already reject every
+unmatchable mask (verified for masks 0 to 127). Pythonic occultation
+search accepts centrality-only masks and the annular masks for other
+bodies (masks 1-3, 33-35 and 41-43 scan to the end; 40 searches all
+types). No wrapper restriction: these masks are meaningful in libswe
+3.00.00. The CAPI and Pythonic docstrings describe the issue.
+Suggested upstream fix: Reject a nonzero mask that selects no eclipse
+type possible for the function and body, compare ifltype2 in the
+occultation annular check, and normalize centrality the same way in all
+three functions.
+Status: Open. No upstream report recorded. Partly fixed in libswe 3.00.00
+as described above.
+
+
+SWE-021  Fixed-star search runs on a missing star list
+------------------------------------------------------
+Classification: Confirmed upstream bug by execution (UBSan) and source
+inspection. Undefined behavior; no crash or wrong output observed.
+Affected: 2.10.04 and 3.00.00 (swisseph3 b092d62): swe_fixstar2(),
+swe_fixstar2_ut() and swe_fixstar2_mag(). The older swe_fixstar(),
+swe_fixstar_ut() and swe_fixstar_mag() read the file directly and are
+not affected; they report the missing file.
+Issue and severity: Medium. The three functions call
+load_all_fixed_stars() and ignore its result. When sefstars.txt (and
+fixstars.cat) cannot be opened, swed.fixed_stars stays NULL and the
+counts stay zero. search_star_in_list() then passes the NULL array to
+bsearch() for a traditional name or a Bayer designation (UBSan: "null
+pointer passed as argument 2, which is declared to never be null"), and
+forms &swed.fixed_stars[0] from NULL for the "%" wildcard. A catalogue
+that exists but has no records also passes NULL to qsort(). With glibc
+the zero-length calls do not dereference the pointer, but the compiler
+may rely on the nonnull declarations. The calls return ERR with
+"could not find star name ...", which hides the load error that the
+documentation describes ("The fixed stars functions only work if the
+fixed stars data file sefstars.txt is found in the ephemeris path").
+Related defects on the same path:
+- A load that fails part-way, for example on an incomplete record
+  ("data of star '...' incomplete"), leaves the partial array allocated
+  with zero counts. The next call reloads and sets the pointer to NULL
+  without freeing it, leaking the array on every call. swe_close() frees
+  only when the record count is positive. ASan reports the leak after two
+  calls. The parse error is again replaced by "could not find star name".
+- save_star_in_struct() assigns the result of realloc() directly, so an
+  allocation failure also loses the previous array. Not reproduced.
+Built-in stars (Spica, Revati, Pushya, Mula, Gal. Center and the other
+ayanamsa stars) still work in swe_fixstar2() without a catalogue.
+swe_fixstar2_mag() has no built-in list and fails for them.
+
+Reproduction (C, with -fsanitize=undefined; the zero-length search is
+not expected to fail visibly): use an empty ephemeris directory.
+
+    double xx[6];
+    char star[256] = "Aldebaran", serr[256];
+    swe_set_ephe_path("/path/to/empty/dir");
+    int32 ret = swe_fixstar2(star, 2451545.0, SEFLG_MOSEPH, xx, serr);
+    printf("%d %s\n", (int) ret, serr);
+
+Source: libswe/sweph.c, swe_fixstar2(), swe_fixstar2_mag(),
+load_all_fixed_stars(), search_star_in_list(), save_star_in_struct()
+and swe_close(). The code is unchanged in libswe 3.00.00, which reports
+the same UBSan diagnostic and leak.
+Wrapper mitigation: None. CAPI cannot tell whether the native star list
+loaded without repeating the native file search. A native patch is
+proposed: return ERR from search_star_in_list() when no records are
+loaded, keeping the load error in serr; guard qsort() for zero records;
+free a partial array before reloading and in swe_close(). It applies to
+2.10.04, the current upstream 2.10 tree and 3.00.00 unchanged in
+substance. With it, a missing catalogue reports "SwissEph file
+'sefstars.txt' not found in PATH '...'", a malformed one its parse
+error, and an empty one "could not find star name ...". Valid lookups
+and built-in stars are unchanged; ASan and UBSan report nothing.
+Suggested upstream fix: As above. The realloc() pattern should use a
+temporary pointer.
+Status: Open. No upstream report recorded. Patch not yet applied or
+submitted.
+
+
+SWE-022  Twilight bits apply to a star when ipl is the Sun
+---------------------------------------------------------
+Classification: Confirmed upstream bug by execution (2.10.04) and source
+inspection (3.00.00, the same test in swecl.c). Semantic defect; memory safe.
+Affected: 2.10.04 (011021b) and 3.00.00 (swisseph3 b092d62):
+swe_rise_trans() and swe_rise_trans_true_hor().
+Issue and severity: Low. Libswe documents that ipl is ignored when a star
+name is given, and that SE_BIT_CIVIL_TWILIGHT, SE_BIT_NAUTIC_TWILIGHT and
+SE_BIT_ASTRO_TWILIGHT apply to the Sun. swe_rise_trans_true_hor() tests
+ipl == SE_SUN with a twilight bit before it looks at the star name. A
+star with ipl 0 is then computed for the solar twilight horizon: center of
+the star, no refraction, 6, 12 or 18 degrees below the horizon. Spica at
+8E 47N from 2451545.0, Moshier: rise 2451545.53773 normally, 2451545.51528
+with SE_BIT_CIVIL_TWILIGHT and ipl 0; any other ipl gives the normal
+rise. Historical pyswisseph passed ipl 0 for star names, so its star
+results changed with twilight bits. Astrodienst's pyswisseph3 lists this
+as a fixed pyswisseph bug and passes ipl -1 for star names.
+Source: libswe/swecl.c, swe_rise_trans_true_hor(), twilight block.
+Wrapper mitigation: CAPI keeps the native behavior. The Pythonic and
+legacy rise_trans() and rise_trans_true_hor() pass SE_ECL_NUT as ipl with a
+star name, which libswe ignores on the star path (SWE-019 exempts star
+names), so twilight bits no longer change star results. A legacy empty
+name still means the Sun. The libswe message for a star that never rises
+or sets now reads "rise or set not found for planet -1" (previously
+"planet 0").
+Suggested upstream fix: Test the twilight bits only without a star name
+(ipl == SE_SUN && !do_fixstar).
+Status: Open. No upstream report recorded.
+
+
+SWE-023  Meridian transits with SE_BIT_GEOCTR_NO_ECL_LAT mix two observers
+--------------------------------------------------------------------------
+Classification: Confirmed upstream bug by execution (2.10.04) and source
+inspection (3.00.01, the same code in swecl.c). Semantic defect; memory safe.
+Affected: 2.10.04 (011021b) and 3.00.01 (swisseph3 25510ef):
+swe_rise_trans() and swe_rise_trans_true_hor() with SE_CALC_MTRANSIT or
+SE_CALC_ITRANSIT.
+Issue and severity: Medium for the Moon, low otherwise. swephexp.h
+documents SE_BIT_GEOCTR_NO_ECL_LAT, like the other SE_BIT_* options, for
+SE_CALC_RISE and SE_CALC_SET. swe_rise_trans_true_hor() calls
+swe_set_topo(geopos) only without that bit, then hands transits to
+calc_mer_trans(), which ignores every other option bit. calc_mer_trans()
+takes the meridian from the longitude in geopos (sidereal time plus
+geopos[0]) but computes the body with SEFLG_TOPOCTR, that is for the
+observer set by an earlier call. With the bit, a transit therefore mixes
+two sites: the meridian of geopos and the topocentric position (parallax)
+of another observer. It fails with "geographic position has not been
+set" if there is no observer, including after swe_close(). The bit does
+not make the transit geocentric. Moon, 10E 50N from 2460676.5, Moshier,
+same results with both functions: with an observer left at 100E 50N the
+upper transit moves by -169.2 s and the lower transit by +170.9 s, while
+the upper transit at the 100E meridian is about 6 h away; an observer at
+80W 30S moves the upper transit by +227 s. With the observer at geopos
+the result equals the call without the bit. Hindu risings and settings
+(SE_BIT_HINDU_RISING) are not affected: they do not use the observer.
+The swephprg.md example "Sunrise in Astronomy and in Hindu Astrology"
+calls swe_set_topo() before a Hindu sunrise, where it has no effect; it
+would only matter for this undocumented transit case. The manual also
+states that the swe_set_topo() parameters survive swe_close(), but
+swe_close() clears swed.geopos_is_set (libswe/sweph.c), so topocentric
+calculations then fail until swe_set_topo() is called again.
+Reproduction (C): prints -1, the message, then -169.2.
+
+    double geo[3] = {10.0, 50.0, 0.0}, t1, t2, jd = 2460676.5;
+    char serr[256];
+    int32 rsmi = SE_CALC_MTRANSIT | SE_BIT_GEOCTR_NO_ECL_LAT;
+    int32 rc = swe_rise_trans(jd, SE_MOON, NULL, SEFLG_MOSEPH, rsmi, geo,
+                              0, 0, &t1, serr);
+    printf("%d %s\n", rc, serr);
+    swe_set_topo(100.0, 50.0, 0.0);
+    swe_rise_trans(jd, SE_MOON, NULL, SEFLG_MOSEPH, rsmi, geo, 0, 0, &t1,
+                   serr);
+    swe_rise_trans(jd, SE_MOON, NULL, SEFLG_MOSEPH, SE_CALC_MTRANSIT, geo,
+                   0, 0, &t2, serr);
+    printf("%.1f\n", (t1 - t2) * 86400);
+
+Source: libswe/swecl.c, swe_rise_trans_true_hor() (observer setup before
+the transit dispatch) and calc_mer_trans(); libswe/swephexp.h, SE_BIT_*
+comments.
+Wrapper mitigation: CAPI and legacy keep the native behavior (legacy, like
+historical pyswisseph, calls swe_set_topo(geopos) when FLG_TOPOCTR is
+passed, which hides the defect in that case). The Python rise_trans() and
+rise_trans_true_hor() reject SE_CALC_MTRANSIT and SE_CALC_ITRANSIT
+combined with any SE_BIT_* option documented for rise and set:
+SE_BIT_GEOCTR_NO_ECL_LAT, SE_BIT_DISC_CENTER, SE_BIT_DISC_BOTTOM,
+SE_BIT_NO_REFRACTION, the three twilight bits, SE_BIT_FIXED_DISC_SIZE and
+SE_BIT_FORCE_SLOW_METHOD. The transit path reads none of them.
+Suggested upstream fix: Set the observer for transits regardless of
+SE_BIT_GEOCTR_NO_ECL_LAT (or define a geocentric transit), and document
+the option bits as ignored for transits. Correct the swe_close() sentence.
+Status: Open. No upstream report recorded.
+
+
+SWE-024  Several event bits select the event by search method
+-------------------------------------------------------------
+Classification: Confirmed upstream inconsistency by execution (2.10.04) and
+source inspection (3.00.01, the same code). Semantic defect; memory safe.
+Affected: 2.10.04 (011021b) and 3.00.01 (swisseph3 25510ef):
+swe_rise_trans() and swe_rise_trans_true_hor().
+Issue and severity: Low. The manual lists SE_CALC_RISE, SE_CALC_SET,
+SE_CALC_MTRANSIT and SE_CALC_ITRANSIT as alternatives and does not define
+a combination. swe_rise_trans() takes its fast method whenever
+SE_CALC_RISE or SE_CALC_SET is set (Sun to true node, no star, no
+twilight bit, latitude up to 60, or 65 for the Sun) and ignores the
+transit bits there; the general method, used otherwise and always by
+swe_rise_trans_true_hor(), tests the transit bits first. For SE_CALC_RISE
+| SE_CALC_SET the fast method computes the set, while the general method
+accepts either event. The same mask thus gives different events. Moon,
+10E from 2460676.5, Moshier, SE_CALC_RISE | SE_CALC_MTRANSIT: at 50N
+swe_rise_trans() returns the rise (2460676.872806) and
+swe_rise_trans_true_hor() the transit (2460677.036067); at 62N both
+return the transit. With SE_CALC_RISE | SE_CALC_SET at 62N the general
+method returned the set for the Sun and Mars and the rise for the Moon.
+No event bit (rsmi 0 or options only) is documented as a rise; libswe
+then always uses the general method, whose times can differ slightly
+from the fast method used for an explicit SE_CALC_RISE (milliseconds in
+the cases above).
+Source: libswe/swecl.c, swe_rise_trans() (fast method selection),
+swe_rise_trans_true_hor() (transit dispatch and event tests).
+Wrapper mitigation: CAPI and legacy keep the native behavior. The Python
+rise_trans() and rise_trans_true_hor() reject masks with more than one
+event bit; no event bit keeps the native rise.
+Suggested upstream fix: Reject or define combinations of event bits.
+Status: Open. No upstream report recorded.

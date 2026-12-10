@@ -18,6 +18,7 @@ with an ordinary computation. E.g.:
     flags |= c.SEFLG_TOPOCTR
     retflags, xx, message = swe.calc(tjd, pl, flags)
 
-The parameters set by ``set_topo()`` survive ``close()``.
+``close()`` clears the location set by ``set_topo()``: call
+``set_topo()`` again before the next topocentric calculation.
 
 ..

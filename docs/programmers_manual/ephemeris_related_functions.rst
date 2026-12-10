@@ -39,6 +39,14 @@ A valid, nonempty ``SE_EPHE_PATH`` environment setting takes precedence.
 To use a path selected by your application, clear the setting before
 configuring the path.
 
+Without a path, libswe searches its built-in path, which
+``swisseph.constants.SE_EPHE_PATH`` reports and which is
+:ref:`chosen at build time <default-ephemeris-path>`. Libswe reads the
+environment setting only when the path is set. Call ``set_ephe_path()``
+before the first calculation, without an argument to use the environment
+setting or the built-in path. Otherwise, some files, such as the fixed-star
+catalogue, are only looked for in the built-in path.
+
 Asteroid ephemerides are looked for in the subdirectories ``ast0``, ``ast1``,
 ``ast2`` .. ``ast9`` of the ephemeris directory and, if not found there, in the
 ephemeris directory itself. Asteroids with numbers 0 -- 999 are expected in

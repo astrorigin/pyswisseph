@@ -2,18 +2,49 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import os
+import pickle
 import subprocess
 import sys
 import unittest
 from unittest.mock import patch
+from typing import get_type_hints
 
 from ephemeris_data import find_ephemeris_path
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import LocalSolarEclipseResult
 
 
 class SolEclipseWhenLocTests(unittest.TestCase):
+    def test_named_result(self):
+        fn = swisseph.sol_eclipse_when_loc
+        self.assertIs(get_type_hints(fn)["return"], LocalSolarEclipseResult)
+        site = (-96.8, 32.78, 130)
+        for backwards in (False, True):
+            start = 2460410 if backwards else 2460400
+            with self.subTest(backwards=backwards):
+                result = fn(start, site, flags=capi.SEFLG_MOSEPH, backwards=backwards)
+                raw = capi.swe_sol_eclipse_when_loc(start, capi.SEFLG_MOSEPH,
+                                                     site, int(backwards))
+                expected = (raw[0], raw[1][:7], raw[2][:11], raw[3])
+                self.assertIs(type(result), LocalSolarEclipseResult)
+                flags, times, attributes, message = result
+                self.assertEqual((result.return_flags, result.julian_days,
+                                  result.attributes, result.message), expected)
+                self.assertEqual((flags, times, attributes, message), expected)
+                self.assertEqual((len(times), len(attributes)), (7, 11))
+                self.assertTrue(times[1] < times[2] < times[0] < times[3] < times[4])
+                self.assertEqual(raw[1][7:], (0.0,) * 3)
+                self.assertEqual(result[1], times)
+                self.assertEqual(hash(result), hash(expected))
+                restored = pickle.loads(pickle.dumps(result))
+                self.assertIs(type(restored), LocalSolarEclipseResult)
+                self.assertEqual(restored, result)
+        with patch.object(capi, "swe_sol_eclipse_when_loc",
+                          return_value=(1, (1.0,) * 10, (2.0,) * 20, "warning")):
+            self.assertEqual(fn(2451545, (0, 0, 0)).message, "warning")
+
     def test_eclipse_and_directions(self):
         site = (-96.8, 32.78, 130)
         for backwards in (False, True):
@@ -32,7 +63,7 @@ class SolEclipseWhenLocTests(unittest.TestCase):
                 self.assertTrue(all(isinstance(x, float) for x in times + attr))
                 self.assertEqual(swisseph.sol_eclipse_when_loc(
                     tjd_start=start, geopos=site, flags=capi.SEFLG_MOSEPH,
-                    backwards=backwards), (code, times, attr, message))
+                    backwards=backwards), (code, times[:7], attr[:11], message))
                 self.assertEqual(legacy.sol_eclipse_when_loc(
                     tjdut=start, geopos=site, flags=legacy.FLG_MOSEPH,
                     backwards=int(backwards)), (code, times, attr))
@@ -69,16 +100,26 @@ class SolEclipseWhenLocTests(unittest.TestCase):
     def test_observer_state_in_fresh_process(self):
         script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd = 2451545.0
 flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
 capi.swe_set_topo(8, 47, 0)
 before = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
 code, _, _, message = capi.swe_sol_eclipse_when_loc(2460400, capi.SEFLG_MOSEPH, (-96.8, 32.78, 130), 0)
-assert code > 0, message
+# 2024-04-08 eclipse seen total from Dallas, libswe 2.10.04.
+check(code == (capi.SE_ECL_TOTAL | capi.SE_ECL_VISIBLE | capi.SE_ECL_MAX_VISIBLE
+              | capi.SE_ECL_1ST_VISIBLE | capi.SE_ECL_2ND_VISIBLE
+              | capi.SE_ECL_3RD_VISIBLE | capi.SE_ECL_4TH_VISIBLE), (code, message))
 after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
-assert before != after
+check(before != after)
 '''
-        subprocess.run([sys.executable, '-c', script], check=True)
+        subprocess.run([sys.executable, '-c', script], check=True, timeout=60)
 
     def test_swiss_ephemeris_optional(self):
         data = find_ephemeris_path("sepl_18.se1", "semo_18.se1")
@@ -88,9 +129,16 @@ assert before != after
         env['SE_EPHE_PATH'] = str(data)
         script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 flags, _, message = capi.swe_calc(2460400, capi.SE_MOON, capi.SEFLG_SWIEPH)
-assert flags & capi.SEFLG_SWIEPH and not message
+check(flags & capi.SEFLG_SWIEPH and not message)
 code, times, attributes, message = capi.swe_sol_eclipse_when_loc(2460400, capi.SEFLG_SWIEPH, (-96.8, 32.78, 130), 0)
-assert code & capi.SE_ECL_TOTAL and abs(times[0] - 2460409.28) < 0.02 and not message
+check(code & capi.SE_ECL_TOTAL and abs(times[0] - 2460409.28) < 0.02 and not message)
 '''
-        subprocess.run([sys.executable, '-c', script], env=env, check=True)
+        subprocess.run([sys.executable, '-c', script], env=env, check=True, timeout=60)

@@ -36,11 +36,11 @@ PyDoc_STRVAR(
     "    * 4: Use rise and set of the disc edge without refraction.\n"
     "    * 5: Use rise and set of the disc edge with refraction.\n"
     "\n"
-    ":Param geopos: Sequence containing geographic longitude in degrees\n"
-    "    (east positive), geodetic latitude in degrees (north positive), and\n"
-    "    altitude in meters above sea level, in that order. Extra items are\n"
-    "    ignored. Libswe checks altitude against -500 to 25000 meters for\n"
-    "    rise and set calculations.\n"
+    ":Param geopos: Sequence of at least three numbers: geographic\n"
+    "    longitude in degrees (east positive), geodetic latitude in degrees\n"
+    "    (north positive), and altitude in meters above sea level, in that\n"
+    "    order. Extra items are ignored. Libswe checks altitude against -500\n"
+    "    to 25000 meters for rise and set calculations.\n"
     ":Type geopos: sequence of float\n"
     ":Param float atpress: Atmospheric pressure in mbar (hPa). Zero lets\n"
     "    libswe estimate pressure from altitude when applying refraction.\n"
@@ -58,7 +58,19 @@ PyDoc_STRVAR(
     ":Raises TypeError: If an argument has an incompatible type or *geopos*\n"
     "    contains fewer than three items.\n"
     ":Raises ValueError: If *starname* contains NUL or exceeds the byte\n"
-    "    limit."
+    "    limit.\n"
+    "    Also raised for unsafe three-point speed (SWE-010) and for\n"
+    "    SE_ECL_NUT with methods 4 and 5 (SWE-019).\n"
+    "\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "SWE-010. Methods 0 and 1 with SE_ECL_NUT and no star name can reach unsafe\n"
+    "three-point speed calculation. CAPI rejects those combinations.\n"
+    "SEFLG_SPEED overrides SEFLG_SPEED3, but with SEFLG_TOPOCTR it still\n"
+    "selects three-point speed unless SEFLG_NOABERR is set.\n"
+    "\n"
+    "SWE-019. Methods 4 and 5 with SE_ECL_NUT and no star name reach an\n"
+    "out-of-bounds diameter table read in rise and set. CAPI rejects them.\n"
 );
 
 static PyObject *
@@ -102,6 +114,17 @@ capi_swe_gauquelin_sector(PyObject *self, PyObject *args)
                                  "swe_gauquelin_sector", "geopos") < 0)
         return NULL;
 
+    /* SWE-010: Methods 0 and 1 pass the body and raw flags to swe_calc
+     * when no star was supplied. The rise/set methods mask speed flags. */
+    if (ipl == SE_ECL_NUT && (imeth == 0 || imeth == 1) &&
+        (starname == NULL || *starname == '\0') &&
+        capi_check_ecl_nut_speed(iflag, 0) < 0)
+        return NULL;
+    /* SWE-019: methods 4 and 5 call swe_rise_trans without the disc-center
+     * bit. Methods 2 and 3 use it, and 0 and 1 only call swe_calc. */
+    if ((imeth == 4 || imeth == 5) &&
+        capi_check_rise_body(ipl, SE_CALC_RISE, starname) < 0)
+        return NULL;
     code = swe_gauquelin_sector(t_ut, (int32) ipl, starname, (int32) iflag,
                                (int32) imeth, geopos, atpress, attemp,
                                &dgsect, serr);

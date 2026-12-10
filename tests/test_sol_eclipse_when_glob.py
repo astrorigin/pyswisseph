@@ -2,18 +2,49 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import os
+import pickle
 import subprocess
 import sys
 import unittest
 from unittest.mock import patch
+from typing import get_type_hints
 
 from ephemeris_data import find_ephemeris_path
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import SolarEclipseSearchResult
 
 
 class SolEclipseWhenGlobTests(unittest.TestCase):
+    def test_named_result(self):
+        fn = swisseph.sol_eclipse_when_glob
+        self.assertIs(get_type_hints(fn)["return"], SolarEclipseSearchResult)
+        start = 2460409.5
+        for backwards in (False, True):
+            for kind in (capi.SE_ECL_TOTAL, capi.SE_ECL_ANNULAR, capi.SE_ECL_PARTIAL):
+                with self.subTest(backwards=backwards, kind=kind):
+                    centrality = (capi.SE_ECL_NONCENTRAL if kind == capi.SE_ECL_PARTIAL
+                                  else capi.SE_ECL_CENTRAL | capi.SE_ECL_NONCENTRAL)
+                    result = fn(start, flags=capi.SEFLG_MOSEPH, eclipse_type=kind,
+                                backwards=backwards)
+                    raw = capi.swe_sol_eclipse_when_glob(
+                        start, capi.SEFLG_MOSEPH, kind | centrality, int(backwards))
+                    expected = (raw[0], raw[1][:8], raw[2])
+                    self.assertIs(type(result), SolarEclipseSearchResult)
+                    flags, times, message = result
+                    self.assertEqual((result.return_flags, result.julian_days, result.message), expected)
+                    self.assertEqual((flags, times, message), expected)
+                    self.assertEqual(len(times), 8)
+                    self.assertEqual(raw[1][8:], (0.0, 0.0))
+                    self.assertEqual(hash(result), hash(expected))
+                    restored = pickle.loads(pickle.dumps(result))
+                    self.assertIs(type(restored), SolarEclipseSearchResult)
+                    self.assertEqual(restored, result)
+        with patch.object(capi, "swe_sol_eclipse_when_glob",
+                          return_value=(capi.SE_ECL_TOTAL, (1.0,) * 10, "warning")):
+            self.assertEqual(fn(start).message, "warning")
+
     def test_known_eclipse_and_layers(self):
         code, times, message = capi.swe_sol_eclipse_when_glob(2460400, capi.SEFLG_MOSEPH, 0, 0)
         self.assertTrue(code & capi.SE_ECL_TOTAL, message)
@@ -27,7 +58,7 @@ class SolEclipseWhenGlobTests(unittest.TestCase):
         self.assertLess(times[5], times[3])
         self.assertEqual(times[8:], (0.0, 0.0))
         self.assertEqual(swisseph.sol_eclipse_when_glob(tjd_start=2460400, flags=capi.SEFLG_MOSEPH),
-                         (code, times, message))
+                         (code, times[:8], message))
         self.assertEqual(legacy.sol_eclipse_when_glob(tjdut=2460400, flags=legacy.FLG_MOSEPH),
                          (code, times))
 
@@ -41,9 +72,9 @@ class SolEclipseWhenGlobTests(unittest.TestCase):
                     )
                     self.assertTrue(code & kind, (code, message))
                     self.assertEqual(times[0] < start, backwards)
-                    self.assertEqual(legacy.sol_eclipse_when_glob(start, legacy.FLG_MOSEPH,
-                                                                  kind, int(backwards)),
-                                     (code, times))
+                    old = legacy.sol_eclipse_when_glob(start, legacy.FLG_MOSEPH,
+                                                                  kind, int(backwards))
+                    self.assertEqual((old[0], old[1][:8]), (code, times))
 
     def test_combined_eclipse_types_without_centrality(self):
         mask = capi.SE_ECL_TOTAL | capi.SE_ECL_PARTIAL
@@ -54,7 +85,7 @@ class SolEclipseWhenGlobTests(unittest.TestCase):
         )
         self.assertGreater(expected[0], 0, expected[2])
         self.assertEqual(swisseph.sol_eclipse_when_glob(start, flags=flags, eclipse_type=mask),
-                         expected)
+                         (expected[0], expected[1][:8], expected[2]))
 
     def test_errors_and_validation(self):
         for mask in (capi.SE_ECL_CENTRAL | capi.SE_ECL_PARTIAL,
@@ -90,15 +121,23 @@ class SolEclipseWhenGlobTests(unittest.TestCase):
     def test_topocentric_state_in_fresh_process(self):
         script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd, flags = 2451545.0, capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
 capi.swe_set_topo(-70, -30, 0)
 before = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
 code, _, message = capi.swe_sol_eclipse_when_glob(2460400, capi.SEFLG_MOSEPH, 0, 0)
-assert code > 0, message
+# Total solar eclipse of 2024-04-08, libswe 2.10.04.
+check(code == capi.SE_ECL_CENTRAL | capi.SE_ECL_TOTAL, (code, message))
 after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
-assert before != after
+check(before != after)
 '''
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
 
     def test_swiss_ephemeris_optional(self):
         data = find_ephemeris_path("sepl_18.se1", "semo_18.se1")
@@ -108,9 +147,16 @@ assert before != after
         env["SE_EPHE_PATH"] = str(data)
         script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 status, _, message = capi.swe_calc(2460400, capi.SE_MOON, capi.SEFLG_SWIEPH)
-assert status & capi.SEFLG_SWIEPH and not message
+check(status & capi.SEFLG_SWIEPH and not message)
 code, times, message = capi.swe_sol_eclipse_when_glob(2460400, capi.SEFLG_SWIEPH, 0, 0)
-assert code & capi.SE_ECL_TOTAL and abs(times[0] - 2460409.262) < 0.01 and not message
+check(code & capi.SE_ECL_TOTAL and abs(times[0] - 2460409.262) < 0.01 and not message)
 '''
-        subprocess.run([sys.executable, "-c", script], env=env, check=True)
+        subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)

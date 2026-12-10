@@ -42,17 +42,24 @@ class CapiHousesArmcEx2Tests(unittest.TestCase):
     def test_sunshine_declination_and_error(self):
         script = """
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 f = capi.swe_houses_armc_ex2
 initial = (0,) * 9
 first = f(120, 47, 23.4, ord("I"), initial + (10,))
-assert first[0] == 0 and first[2][9] == 10, first
-assert f(120, 47, 23.4, ord("I"), initial + (99,)) == first
+check(first[0] == 0 and first[2][9] == 10, first)
+check(f(120, 47, 23.4, ord("I"), initial + (99,)) == first)
 error = f(120, 47, 23.4, ord("I"), initial + (25,))
-assert error[0] == -1 and "declination" in error[5], error
-assert error[1] == (0.0,) * 13 and error[3] == (0.0,) * 13
-assert error[2] == (0.0,) * 9 + (25.0,) and error[4] == (0.0,) * 10
+check(error[0] == -1 and "declination" in error[5], error)
+check(error[1] == (0.0,) * 13 and error[3] == (0.0,) * 13)
+check(error[2] == (0.0,) * 9 + (25.0,) and error[4] == (0.0,) * 10)
 """
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
 
     def test_arguments(self):
         f = capi.swe_houses_armc_ex2

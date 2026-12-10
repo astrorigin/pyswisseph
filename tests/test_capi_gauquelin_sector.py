@@ -59,6 +59,12 @@ class CapiGauquelinSectorTests(unittest.TestCase):
         script = """
 from swisseph import capi
 
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd = 2451545.0
 site = (8.55, 47.37, 400.0)
 flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
@@ -70,14 +76,14 @@ def sector(method, flags):
 
 for method in (0, 1):
     before = sector(method, flags)
-    assert before[0] == -1, before
-    assert "geographic position has not been set" in before[3], before
+    check(before[0] == -1, before)
+    check("geographic position has not been set" in before[3], before)
 rise_set = sector(2, capi.SEFLG_MOSEPH)
-assert rise_set[0] == 0 and 1 <= rise_set[2] < 37, rise_set
+check(rise_set[0] == 0 and 1 <= rise_set[2] < 37, rise_set)
 after = sector(0, flags)
-assert after[0] == 0 and 1 <= after[2] < 37, after
+check(after[0] == 0 and 1 <= after[2] < 37, after)
 """
         completed = subprocess.run(
-            [sys.executable, "-c", script], capture_output=True, text=True,
+            [sys.executable, "-c", script], capture_output=True, text=True, timeout=60,
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)

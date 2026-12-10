@@ -16,6 +16,13 @@ class SetLapseRateTests(unittest.TestCase):
 import sys
 import swisseph
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 setters = {
     "capi": capi.swe_set_lapse_rate,
     "pythonic": lambda x: swisseph.set_lapse_rate(lapse_rate=x),
@@ -26,19 +33,20 @@ args = (2460482.5, capi.SE_SUN, None, capi.SEFLG_MOSEPH, capi.SE_CALC_RISE,
         (8.55, 47.37, 400), 1010, 10, -100)
 baseline = capi.swe_rise_trans_true_hor(*args)
 explicit = capi.swe_refrac_extended(0, 400, 1010, 10, 0.0065, capi.SE_TRUE_TO_APP)
-assert baseline[0] == 0, baseline
-assert setter(0.02) is None
+check(baseline[0] == 0, baseline)
+check(setter(0.02) is None)
 changed = capi.swe_rise_trans_true_hor(*args)
-assert changed[0] == 0 and changed[2] != baseline[2], (baseline, changed)
-assert capi.swe_refrac_extended(0, 400, 1010, 10, 0.0065, capi.SE_TRUE_TO_APP) == explicit
+check(changed[0] == 0 and changed[2] != baseline[2], (baseline, changed))
+check(capi.swe_refrac_extended(0, 400, 1010, 10, 0.0065, capi.SE_TRUE_TO_APP) == explicit)
 capi.swe_close()
-assert capi.swe_rise_trans_true_hor(*args)[2] == changed[2]
-assert setter(0.0065) is None
-assert capi.swe_rise_trans_true_hor(*args)[2] == baseline[2]
+check(capi.swe_rise_trans_true_hor(*args)[2] == changed[2])
+check(setter(0.0065) is None)
+check(capi.swe_rise_trans_true_hor(*args)[2] == baseline[2])
 '''
         for layer in ("capi", "pythonic", "legacy"):
             with self.subTest(layer=layer):
-                subprocess.run([sys.executable, "-c", script, layer], check=True)
+                subprocess.run([sys.executable, "-c", script, layer], check=True,
+                               timeout=60)
 
     def test_keyword_forwarding_and_validation(self):
         with patch.object(capi, "swe_set_lapse_rate", return_value=None) as call:

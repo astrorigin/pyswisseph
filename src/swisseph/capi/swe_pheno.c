@@ -41,7 +41,14 @@ PyDoc_STRVAR(
     "    and distance.\n"
     ":Rtype: tuple[int, tuple[float, ...], str]\n"
     ":Raises TypeError: If an argument cannot be converted to its C type.\n"
+    ":Raises ValueError: If *ipl* is ``SE_ECL_NUT``.\n"
     ":Raises OverflowError: If an integer exceeds its C type range.\n"
+    "\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "SWE-019. Libswe accepts ``SE_ECL_NUT`` and then reads its diameter and\n"
+    "magnitude tables before their start. CAPI rejects that body before\n"
+    "calling libswe.\n"
 );
 
 static PyObject *
@@ -56,6 +63,10 @@ capi_swe_pheno(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "dii:swe_pheno", &tjd_et, &ipl, &iflag))
         return NULL;
     if (capi_check_ephemeris_jd(tjd_et) < 0)
+        return NULL;
+    /* SWE-019: libswe indexes its diameter and magnitude tables with ipl. */
+    if (capi_check_not_ecl_nut(ipl,
+            "SE_ECL_NUT is not a celestial body for phenomena") < 0)
         return NULL;
     code = swe_pheno(tjd_et, (int32) ipl, (int32) iflag, attr, serr);
     values = PyTuple_New(20);

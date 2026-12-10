@@ -2,18 +2,80 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import os
+import pickle
 import subprocess
 import sys
 import unittest
 from unittest.mock import patch
+from typing import get_type_hints
 
 from ephemeris_data import find_ephemeris_path
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import LocalOccultationResult
 
 
 class LunOccultWhenLocTests(unittest.TestCase):
+    def test_solar_magnitude_and_saros(self):
+        result = swisseph.lun_occult_when_loc(
+            2460400, capi.SE_SUN, (-96.8, 32.8, 130),
+            flags=capi.SEFLG_MOSEPH,
+        )
+        self.assertTrue(result.return_flags & capi.SE_ECL_TOTAL)
+        self.assertAlmostEqual(result.attributes[8], result.attributes[1])
+        self.assertAlmostEqual(result.attributes[8], 1.05672765, places=6)
+        self.assertEqual(result.attributes[9:11], (139.0, 30.0))
+
+    def test_occulted_object_rise_during_occultation(self):
+        site = (0, -20, 0)
+        result = swisseph.lun_occult_when_loc(
+            2460027, capi.SE_VENUS, site,
+            flags=capi.SEFLG_MOSEPH, one_try=True,
+        )
+        self.assertGreater(result.return_flags, 0)
+        first, last, rising = result.julian_days[1], result.julian_days[4], result.julian_days[5]
+        self.assertLess(first, rising)
+        self.assertLess(rising, last)
+        code, _, expected_rise, message = capi.swe_rise_trans(
+            first - 0.1, capi.SE_VENUS, "",
+            capi.SEFLG_MOSEPH | capi.SEFLG_EQUATORIAL | capi.SEFLG_TOPOCTR,
+            capi.SE_CALC_RISE | capi.SE_BIT_DISC_BOTTOM, site, 0, 0,
+        )
+        self.assertEqual(code, 0, message)
+        self.assertAlmostEqual(rising, expected_rise, places=7)
+        self.assertEqual(result.attributes[8:11], (0.0, 0.0, 0.0))
+
+    def test_named_result(self):
+        fn = swisseph.lun_occult_when_loc
+        self.assertIs(get_type_hints(fn)["return"], LocalOccultationResult)
+        site = (-96.8, 32.8, 130)
+        for backwards in (False, True):
+            with self.subTest(backwards=backwards):
+                result = fn(2460400, capi.SE_SUN, site,
+                            flags=capi.SEFLG_MOSEPH, backwards=backwards)
+                code, star, times, attributes, message = capi.swe_lun_occult_when_loc(
+                    2460400, capi.SE_SUN, "", capi.SEFLG_MOSEPH, site, int(backwards))
+                expected = (code, times[:7], attributes[:11], None, message)
+                self.assertIs(type(result), LocalOccultationResult)
+                self.assertEqual((result.return_flags, result.julian_days, result.attributes,
+                                  result.star_name, result.message), expected)
+                self.assertEqual(tuple(result), expected)
+                self.assertEqual((len(times), len(attributes)), (10, 20))
+                self.assertEqual(hash(result), hash(expected))
+                restored = pickle.loads(pickle.dumps(result))
+                self.assertIs(type(restored), LocalOccultationResult)
+                self.assertEqual(restored, result)
+        result = fn(2460400, capi.SE_MARS, (8, 47, 400),
+                    flags=capi.SEFLG_MOSEPH, one_try=True)
+        self.assertEqual(result.return_flags, 0)
+        self.assertGreater(result.julian_days[0], 2460400)
+        with patch.object(capi, "swe_lun_occult_when_loc",
+                          return_value=(0, "Star,abc", (1.0,) * 10,
+                                        (2.0,) * 20, "warning")):
+            result = fn(2451545, "Star", (0, 0, 0), one_try=True)
+            self.assertEqual((result.star_name, result.message), ("Star,abc", "warning"))
+
     def test_solar_eclipse_and_legacy_clamping(self):
         site = (-96.8, 32.8, 130)
         for backwards in (False, True):
@@ -30,7 +92,7 @@ class LunOccultWhenLocTests(unittest.TestCase):
                         tjd_start=2460400, body=capi.SE_SUN, geopos=site,
                         flags=capi.SEFLG_MOSEPH, backwards=backwards,
                     ),
-                    (code, times, attr, None, message),
+                    (code, times[:7], attr[:11], None, message),
                 )
                 old_code, old_times, old_attr = legacy.lun_occult_when_loc(
                     tjdut=2460400, body=legacy.SUN, geopos=site,
@@ -55,7 +117,7 @@ class LunOccultWhenLocTests(unittest.TestCase):
         self.assertGreater(times[0], args[0])
         self.assertEqual(swisseph.lun_occult_when_loc(
             args[0], args[1], args[4], flags=args[3], one_try=True
-        ), (code, times, attr, None, message))
+        ), (code, times[:7], attr[:11], None, message))
         self.assertEqual(legacy.lun_occult_when_loc(
             args[0], args[1], args[4], args[3], capi.SE_ECL_ONE_TRY
         ), (code, times, attr))
@@ -104,18 +166,34 @@ class LunOccultWhenLocTests(unittest.TestCase):
         script = """
 import swisseph
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 code, _, message = capi.swe_calc(2451545, capi.SE_SUN, capi.SEFLG_SWIEPH)
-assert code & capi.SEFLG_SWIEPH and not message
+check(code & capi.SEFLG_SWIEPH and not message)
 raw = capi.swe_lun_occult_when_loc(2451545, 0, "Spica", capi.SEFLG_MOSEPH, (8, 47, 400), capi.SE_ECL_ONE_TRY)
-assert raw[0] >= 0 and raw[1] == "Spica,alVir", raw
+# SE_ECL_ONE_TRY: no occultation at the next conjunction, so status 0.
+check(raw[0] == 0 and raw[1] == "Spica,alVir", raw)
 result = swisseph.lun_occult_when_loc(2451545, "Spica", (8, 47, 400), flags=capi.SEFLG_MOSEPH, one_try=True)
-assert result == (raw[0], raw[2], raw[3], raw[1], raw[4]), (raw, result)
+check(result == (raw[0], raw[2][:7], raw[3][:11], raw[1], raw[4]), (raw, result))
+check(result.star_name == raw[1] and result.return_flags == raw[0])
 """
-        subprocess.run([sys.executable, "-c", script], env=env, check=True)
+        subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)
 
     def test_legacy_topo_before_altitude_error(self):
         script = """
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd, site = 2451545.0, (8.55, 47.37, 25001)
 flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
 capi.swe_set_topo(-70, -30, 0)
@@ -128,6 +206,6 @@ else:
     raise AssertionError("expected altitude error")
 after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
 capi.swe_set_topo(*site)
-assert before != after and after == capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
+check(before != after and after == capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1])
 """
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)

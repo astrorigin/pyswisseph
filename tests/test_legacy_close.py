@@ -23,20 +23,26 @@ class LegacyCloseTests(unittest.TestCase):
         script = """
 from swisseph import legacy
 
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 legacy.calc(
     2452275.5,
     legacy.SUN,
     legacy.FLG_MOSEPH | legacy.FLG_SPEED,
 )
-assert legacy.close() is None
-assert legacy.close() is None
+check(legacy.close() is None)
+check(legacy.close() is None)
 """
         completed = subprocess.run(
             [sys.executable, "-c", script],
             check=False,
             capture_output=True,
             env=os.environ.copy(),
-            text=True,
+            text=True, timeout=60,
         )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)

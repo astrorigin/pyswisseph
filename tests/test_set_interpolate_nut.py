@@ -31,6 +31,13 @@ class SetInterpolateNutTests(unittest.TestCase):
         script = '''
 import json, sys
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 mode = sys.argv[1]
 if mode == 'before_init':
     capi.swe_set_interpolate_nut(1)
@@ -40,9 +47,13 @@ else:
         capi.swe_set_interpolate_nut(-5 if mode == 'nonzero' else 1)
     if mode == 'after_close':
         capi.swe_close()
+# Without swe_set_ephe_path(), libswe's first calculation warns once.
+uninitialized = ('Please call swe_set_ephe_path() or swe_set_jplfile() '
+                 'before calling swe_calc() or swe_calc_ut()')
 for jd in (2451545.0, 2451545.4):
     status, values, message = capi.swe_calc(jd, capi.SE_ECL_NUT, 0)
-    assert status >= 0, message
+    first = mode == 'before_init' and jd == 2451545.0
+    check(status == 0 and message == (uninitialized if first else ''), (status, message))
     if jd > 2451545:
         print(json.dumps(values[2:4]))
 '''
@@ -50,7 +61,7 @@ for jd in (2451545.0, 2451545.4):
         for mode in ('disabled', 'enabled', 'before_init', 'after_close', 'nonzero'):
             with self.subTest(mode=mode):
                 result = subprocess.run([sys.executable, '-c', script, mode], check=True,
-                                        capture_output=True, text=True)
+                                        capture_output=True, text=True, timeout=60)
                 values[mode] = json.loads(result.stdout)
         self.assertEqual(values['before_init'], values['disabled'])
         self.assertEqual(values['after_close'], values['enabled'])
@@ -63,7 +74,14 @@ for jd in (2451545.0, 2451545.4):
         # Isolate actual setter calls from other tests' libswe state.
         script = '''
 from swisseph import capi
-assert capi.swe_set_interpolate_nut(2) is None
-assert capi.swe_set_interpolate_nut(0) is None
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
+check(capi.swe_set_interpolate_nut(2) is None)
+check(capi.swe_set_interpolate_nut(0) is None)
 '''
-        subprocess.run([sys.executable, '-c', script], check=True)
+        subprocess.run([sys.executable, '-c', script], check=True, timeout=60)

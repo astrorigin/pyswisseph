@@ -17,7 +17,7 @@ class LegacyGetAyanamsaTests(unittest.TestCase):
         )
         completed = subprocess.run(
             [sys.executable, "-c", script], check=True,
-            capture_output=True, text=True,
+            capture_output=True, text=True, timeout=60,
         )
         value = json.loads(completed.stdout)
         self.assertIsInstance(value, float)

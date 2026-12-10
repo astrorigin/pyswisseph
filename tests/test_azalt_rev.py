@@ -1,12 +1,38 @@
 # Copyright (c) 2007-2026 Stanislas Marquis <stan@astrorigin.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import pickle
 import unittest
+from typing import get_args, get_type_hints
 
 import swisseph
+from swisseph import capi
+from swisseph.types import EclipticAngles, EquatorialAngles
 
 
 class AzaltRevTests(unittest.TestCase):
+
+    def test_frame_specific_named_angles(self):
+        annotation = get_type_hints(swisseph.azalt_rev)["return"]
+        self.assertEqual(set(get_args(annotation)), {EclipticAngles, EquatorialAngles})
+        site = (12.1, 49.0, 330.0)
+        for flag, result_type in ((capi.SE_HOR2ECL, EclipticAngles),
+                                  (capi.SE_HOR2EQU, EquatorialAngles)):
+            with self.subTest(flag=flag):
+                result = swisseph.azalt_rev(2454503.06, flag, site, 31.0, 20.0)
+                raw = capi.swe_azalt_rev(2454503.06, flag, site, (31.0, 20.0))
+                self.assertIs(type(result), result_type)
+                first, second = result
+                if flag == capi.SE_HOR2ECL:
+                    self.assertEqual((result.longitude, result.latitude), raw)
+                else:
+                    self.assertEqual((result.right_ascension, result.declination), raw)
+                self.assertEqual((first, second), raw)
+                self.assertEqual(result[0], first)
+                self.assertEqual(hash(result), hash(raw))
+                restored = pickle.loads(pickle.dumps(result))
+                self.assertIs(type(restored), result_type)
+                self.assertEqual(restored, result)
 
     def test_ecliptic_coordinates(self):
         result = swisseph.azalt_rev(
@@ -105,8 +131,8 @@ class AzaltRevTests(unittest.TestCase):
             "geopos[1] must be between -90 and 90 degrees",
         )
 
-    def test_rejects_invalid_geopos_length(self):
-        with self.assertRaises(ValueError) as context:
+    def test_rejects_short_geopos(self):
+        with self.assertRaises(TypeError) as context:
             swisseph.azalt_rev(
                 2454503.06,
                 swisseph.constants.SE_HOR2ECL,
@@ -117,7 +143,7 @@ class AzaltRevTests(unittest.TestCase):
 
         self.assertEqual(
             str(context.exception),
-            "geopos must contain exactly 3 items",
+            "geopos must be a sequence of at least 3 items",
         )
 
     def test_rejects_invalid_true_altitude(self):

@@ -56,11 +56,18 @@ class LegacyGauquelinSectorTests(unittest.TestCase):
     def test_default_initializes_topocentric_position(self):
         script = '''
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd = 2451545.0
 site = (8.55, 47.37, 400.0)
 flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
 before = capi.swe_gauquelin_sector(jd, capi.SE_MOON, None, flags, 0, site, 0, 0)
-assert before[0] < 0, before
+check(before[0] == -1, before)                  # ERR
 try:
     legacy.gauquelin_sector("invalid date", legacy.MOON, 0, site, flags=flags)
 except TypeError:
@@ -68,12 +75,13 @@ except TypeError:
 else:
     raise AssertionError("invalid date was accepted")
 still_unset = capi.swe_gauquelin_sector(jd, capi.SE_MOON, None, flags, 0, site, 0, 0)
-assert still_unset[0] < 0, still_unset
+check(still_unset[0] == -1, still_unset)
 result = legacy.gauquelin_sector(jd, legacy.MOON, 0, site, flags=flags)
 after = capi.swe_gauquelin_sector(jd, capi.SE_MOON, None, flags, 0, site, 0, 0)
-assert after[0] == 0 and result == after[2], (result, after)
+check(after[0] == 0 and result == after[2], (result, after))
 '''
-        completed = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+        completed = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True,
+                                   timeout=60)
         self.assertEqual(completed.returncode, 0, completed.stderr)
 
 

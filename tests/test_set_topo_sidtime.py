@@ -16,24 +16,37 @@ class SetTopoAndSidtimeTests(unittest.TestCase):
 import sys
 import swisseph
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 setters = {
     "capi": lambda: capi.swe_set_topo(8.55, 47.37, 400),
     "pythonic": lambda: swisseph.set_topo(longitude=8.55, latitude=47.37, altitude=400),
     "legacy": lambda: legacy.set_topo(lon=8.55, lat=47.37, alt=400),
 }
 args = (2451545.0, capi.SE_MOON, capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR)
-assert capi.swe_calc_ut(*args)[0] < 0
-assert setters[sys.argv[1]]() is None
+check(capi.swe_calc_ut(*args)[0] == -1)         # ERR: no observer
+check(setters[sys.argv[1]]() is None)
 actual = capi.swe_calc_ut(*args)
-assert actual[0] >= 0, actual
+check(actual[0] == args[2], actual)             # the flags passed
 capi.swe_set_topo(8.55, 47.37, 400)
-assert capi.swe_calc_ut(*args) == actual
-capi.swe_close()
-assert capi.swe_calc_ut(*args)[0] < 0
+check(capi.swe_calc_ut(*args) == actual)
+# Each layer's close() clears the observer, as the manual states.
+closers = {"capi": capi.swe_close, "pythonic": swisseph.close,
+           "legacy": legacy.close}
+check(closers[sys.argv[1]]() is None)
+after_close = capi.swe_calc_ut(*args)
+check(after_close == (-1, (0.0,) * 6, "geographic position has not been set"),
+      after_close)
 '''
         for layer in ("capi", "pythonic", "legacy"):
             with self.subTest(layer=layer):
-                subprocess.run([sys.executable, "-c", script, layer], check=True)
+                subprocess.run([sys.executable, "-c", script, layer], check=True,
+                               timeout=60)
 
     def test_topo_defaults_and_validation(self):
         with patch.object(capi, "swe_set_topo", return_value=None) as call:
@@ -65,15 +78,22 @@ assert capi.swe_calc_ut(*args)[0] < 0
     def test_sidtime_fixed_delta_t_in_fresh_process(self):
         script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd = 2451545.0
 before = capi.swe_sidtime(jd)
 capi.swe_set_delta_t_userdef(100.0)
 after = capi.swe_sidtime(jd)
-assert before != after, (before, after)
+check(before != after, (before, after))
 capi.swe_set_delta_t_userdef(capi.SE_DELTAT_AUTOMATIC)
-assert capi.swe_sidtime(jd) == before
+check(capi.swe_sidtime(jd) == before)
 '''
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
 
     def test_sidtime_validation(self):
         for jd in (float("nan"), float("inf"), -float("inf"), 10**1000):

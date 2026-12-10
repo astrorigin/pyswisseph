@@ -45,12 +45,22 @@ PyDoc_STRVAR(
     "    Unwritten dates are initialized to zero.\n"
     ":Rtype: tuple[int, str, tuple[float, ...], str]\n"
     ":Raises TypeError: If an argument has an incompatible type.\n"
-    ":Raises ValueError: If starname contains NUL or exceeds its UTF-8 limit.\n"
+    ":Raises ValueError: If starname is invalid, or an empty starname is\n"
+    "    paired with SE_MOON or its remapped identifiers 9100 through 9199.\n"
     ":Raises OverflowError: If a numeric argument exceeds its C type range.\n"
     "\n"
     "A search without one-try can be long or reach the end of available\n"
     "ephemerides. Libswe can change tidal acceleration and other internal\n"
-    "state and can report ephemeris fallback warnings."
+    "state and can report ephemeris fallback warnings.\n"
+    "\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "SWE-005. Libswe can broaden an explicit centrality filter. Inspect the\n"
+    "returned flags to determine the centrality found.\n"
+    "\n"
+    "SWE-020. Centrality bits alone, or for bodies other than the Sun,\n"
+    "annular types with centrality bits, make libswe scan to the end of\n"
+    "the ephemeris and return -1 with a date range message.\n"
 );
 
 static PyObject *
@@ -83,6 +93,8 @@ capi_swe_lun_occult_when_glob(PyObject *self, PyObject *args)
         return NULL;
     }
     if (capi_check_star_number(input, length) < 0)
+        return NULL;
+    if (capi_check_occultation_body(ipl, length) < 0)
         return NULL;
     memcpy(star, input, (size_t) length);
     code = swe_lun_occult_when_glob(start, (int32) ipl, star, (int32) ifl,

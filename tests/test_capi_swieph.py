@@ -67,7 +67,7 @@ print(json.dumps(results))
             check=True,
             capture_output=True,
             env=environment,
-            text=True,
+            text=True, timeout=60,
         )
         results = json.loads(completed.stdout)
         filename, _, _, _ = results["planetary_file"]

@@ -41,7 +41,14 @@ PyDoc_STRVAR(
     "    range.\n"
     "\n"
     "Libswe may change tidal acceleration and the current topocentric\n"
-    "observer while searching; these effects persist, including on error."
+    "observer while searching; these effects persist, including on error.\n"
+    "\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "SWE-020. A nonzero ifltype that no eclipse can satisfy, such as\n"
+    "SE_ECL_TOTAL | SE_ECL_PARTIAL without centrality bits, makes libswe\n"
+    "scan to the end of the ephemeris and return -1 with a date range\n"
+    "message. Combine types with both centrality bits, or pass zero.\n"
 );
 
 static PyObject *
@@ -56,6 +63,8 @@ capi_swe_sol_eclipse_when_glob(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "diii:swe_sol_eclipse_when_glob",
                           &tjd_start, &ifl, &ifltype, &backward))
         return NULL;
+    /* SWE-003: The native search casts the derived lunation index to
+     * int. Reserve space for adjustments and search steps. */
     if (capi_check_range(fabs((tjd_start - 2451545.0) / 365.2425 * 12.3685) <=
                          INT_MAX - 1024.0, "starting date is outside the safe lunation range") < 0)
         return NULL;

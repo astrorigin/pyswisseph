@@ -42,16 +42,25 @@ Use the ``event`` argument to select what to search for:
 - ``SE_CALC_MTRANSIT`` and ``SE_CALC_ITRANSIT`` find upper and lower
   meridian transits.
 
+Select at most one of them: libswe does not define a combination, and the
+event it computes then depends on its internal search method (SWE-024 in
+``BUGS.txt``), so the Python functions raise ``ValueError``. Without any of
+these bits, including ``event=0``, the rise is computed.
+
 Combine rise and set selectors with modifier flags using ``|``.
 For instance, ``SE_BIT_DISC_CENTER`` selects the center of the disc and
-``SE_BIT_NO_REFRACTION`` turns off atmospheric refraction. The two
-functions list the accepted flags and the units for pressure and
-temperature in their parameter documentation.
+``SE_BIT_NO_REFRACTION`` turns off atmospheric refraction. The modifiers
+apply only to rising and setting; combined with a meridian transit they
+raise ``ValueError`` (SWE-023). Other bits are passed to libswe unchanged,
+so that flags added by later versions keep working. The two functions list
+the accepted flags and the units for pressure and temperature in their
+parameter documentation.
 
 Both functions return ``(code, time, star_name, message)``. A code of
 ``0`` indicates a successful search. A code of ``-2`` indicates that
-no event was found and the time is ``None``. A fatal calculation error
-raises :class:`swisseph.SwissEphemerisError`.
+no rising or setting was found because the body is circumpolar; the time
+is then ``0.0``. A fatal calculation error raises
+:class:`swisseph.SwissEphemerisError`.
 
 Sunrise in astronomy and in Hindu astrology
 ===========================================
@@ -73,7 +82,9 @@ position is used and the small ecliptic latitude of the Sun is ignored.
 
 Combine ``SE_BIT_HINDU_RISING`` with ``SE_CALC_RISE`` or
 ``SE_CALC_SET``. The modifier selects the disc center, disables refraction
-and uses the geocentric position with zero ecliptic latitude.
+and uses the geocentric position with zero ecliptic latitude. It does not
+use the observer set by ``set_topo()``, which the example therefore does
+not call.
 
 In order to calculate the sunrise of a given date and geographic location, one
 can proceed as in the following program.

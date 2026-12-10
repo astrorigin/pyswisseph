@@ -35,10 +35,22 @@ PyDoc_STRVAR(
     ":Raises TypeError: If an argument cannot be converted to its C type.\n"
     ":Raises OverflowError: If an argument exceeds its C type range.\n"
     ":Raises ValueError: If an input is non-finite or flags include XYZ,\n"
-    "    RADIANS or BARYCTR.\n"
+    "    RADIANS, BARYCTR or TOPOCTR.\n"
+    "    Also raised if ipl is SE_ECL_NUT or between 9000 and 9099.\n"
     "\n"
     "Libswe iterates without a fixed iteration limit. Non-finite dates or\n"
-    "longitudes and incompatible flags can prevent convergence."
+    "longitudes and incompatible flags can prevent convergence.\n"
+    "\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "SWE-011. Libswe divides the longitude error by x[3] to update the\n"
+    "trial date. For SE_ECL_NUT, x[3] is nutation in obliquity and can be\n"
+    "zero. CAPI rejects this body before the unbounded native search.\n"
+    "With SEFLG_TOPOCTR, plaus_iflag clears SEFLG_HELCTR and the native\n"
+    "calculation can return zero speed for Earth. CAPI rejects this flag.\n"
+    "Identifiers 9000 through 9099 can be remapped to the Sun after\n"
+    "the native body check. CAPI rejects this range, including raw\n"
+    "planetary moon test mode.\n"
 );
 
 static PyObject *
@@ -52,7 +64,12 @@ capi_swe_helio_cross(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "iddii:swe_helio_cross",
                           &ipl, &x2cross, &jd_et, &iflag, &dir))
         return NULL;
-    if (capi_check_crossing(x2cross, jd_et, iflag, SEFLG_BARYCTR) < 0)
+    /* SWE-011: plaus_iflag clears the forced HELCTR bit for TOPOCTR.
+     * The resulting Earth speed is zero and the solver divides by it. */
+    if (capi_check_crossing(x2cross, jd_et, iflag,
+                            SEFLG_BARYCTR | SEFLG_TOPOCTR) < 0)
+        return NULL;
+    if (capi_check_helio_cross_body(ipl) < 0)
         return NULL;
     code = swe_helio_cross((int32) ipl, x2cross, jd_et, (int32) iflag,
                            (int32) dir, &jd_cross, serr);

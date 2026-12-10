@@ -24,12 +24,19 @@ class LegacyGetCurrentFileDataTests(unittest.TestCase):
     def test_empty_and_out_of_range(self):
         script = """
 from swisseph import legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 for fno in range(-1, 6):
     result = legacy.get_current_file_data(fno=fno)
-    assert result == ("", 0.0, 0.0, 0), result
-    assert tuple(map(type, result)) == (str, float, float, int), result
+    check(result == ("", 0.0, 0.0, 0), result)
+    check(tuple(map(type, result)) == (str, float, float, int), result)
 """
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
 
     def test_loaded_file(self):
         path = find_ephemeris_path("sepl_18.se1", "semo_18.se1")
@@ -39,13 +46,20 @@ for fno in range(-1, 6):
         env["SE_EPHE_PATH"] = str(path.resolve())
         script = """
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 retcode, _, serr = capi.swe_calc(2451545.0, capi.SE_MOON, capi.SEFLG_SWIEPH)
-assert retcode == capi.SEFLG_SWIEPH and serr == "", (retcode, serr)
+check(retcode == capi.SEFLG_SWIEPH and serr == "", (retcode, serr))
 result = legacy.get_current_file_data(fno=1)
-assert result == capi.swe_get_current_file_data(1), result
-assert result[0].endswith("semo_18.se1"), result
-assert result[1] < 2451545.0 < result[2] and result[3] > 0, result
+check(result == capi.swe_get_current_file_data(1), result)
+check(result[0].endswith("semo_18.se1"), result)
+check(result[1] < 2451545.0 < result[2] and result[3] > 0, result)
 legacy.close()
-assert legacy.get_current_file_data(1) == ("", 0.0, 0.0, 0)
+check(legacy.get_current_file_data(1) == ("", 0.0, 0.0, 0))
 """
-        subprocess.run([sys.executable, "-c", script], env=env, check=True)
+        subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)

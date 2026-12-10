@@ -23,20 +23,26 @@ class CloseTests(unittest.TestCase):
         script = """
 import swisseph
 
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 swisseph.calc(
     2452275.5,
     swisseph.constants.SE_SUN,
     swisseph.constants.SEFLG_MOSEPH | swisseph.constants.SEFLG_SPEED,
 )
-assert swisseph.close() is None
-assert swisseph.close() is None
+check(swisseph.close() is None)
+check(swisseph.close() is None)
 """
         completed = subprocess.run(
             [sys.executable, "-c", script],
             check=False,
             capture_output=True,
             env=os.environ.copy(),
-            text=True,
+            text=True, timeout=60,
         )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)

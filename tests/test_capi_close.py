@@ -23,20 +23,26 @@ class CapiCloseTests(unittest.TestCase):
         script = """
 from swisseph import capi
 
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 capi.swe_calc(
     2452275.5,
     capi.SE_SUN,
     capi.SEFLG_MOSEPH | capi.SEFLG_SPEED,
 )
-assert capi.swe_close() is None
-assert capi.swe_close() is None
+check(capi.swe_close() is None)
+check(capi.swe_close() is None)
 """
         completed = subprocess.run(
             [sys.executable, "-c", script],
             check=False,
             capture_output=True,
             env=os.environ.copy(),
-            text=True,
+            text=True, timeout=60,
         )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)

@@ -72,6 +72,17 @@ PyDoc_STRVAR(
     ":Rtype: tuple[int, tuple[float, float, float, float, float, float], str]\n\n"
     "Non-finite dates or dates outside the safe ephemeris calendar range\n"
     "raise ValueError before reaching libswe.\n"
+    ":Raises ValueError: If the flags select unsafe three-point speed\n"
+    "    calculation for SE_ECL_NUT.\n"
+    "\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "Libswe prepares obliquity and nutation with the supplied flags, even for\n"
+    "ordinary bodies. For distinct bodies CAPI rejects flags that select three-\n"
+    "point speed on that path. With both speed flags, SEFLG_SPEED takes\n"
+    "precedence over SEFLG_SPEED3. SPEED with TOPOCTR still selects the three-\n"
+    "point path unless aberration is disabled. SEFLG_TRUEPOS also disables\n"
+    "aberration here. See SWE-010 in BUGS.txt.\n"
 );
 
 static PyObject *
@@ -97,6 +108,10 @@ capi_swe_calc_pctr(PyObject *self, PyObject *args)
     if (capi_check_ephemeris_jd(tjd_et) < 0)
         return NULL;
 
+    /* SWE-010: swe_calc_pctr normalizes the flags and computes SE_ECL_NUT
+     * internally even for ordinary bodies. Equal bodies fail before it. */
+    if (ipl != iplctr && capi_check_ecl_nut_speed(iflag, 1) < 0)
+        return NULL;
     return_code = swe_calc_pctr(
         tjd_et,
         (int32) ipl,

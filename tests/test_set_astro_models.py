@@ -42,23 +42,30 @@ class SetAstroModelsTests(unittest.TestCase):
     def test_state_in_fresh_process(self):
         script = '''
 from swisseph import capi, set_astro_models
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 flags = capi.SEFLG_MOSEPH
-assert capi.swe_set_astro_models('1,3,1,1,1,0,0,1', flags) is None
+check(capi.swe_set_astro_models('1,3,1,1,1,0,0,1', flags) is None)
 _, details = capi.swe_get_astro_models('?', flags)
-assert '1984' in details and 'Williams' in details, details
-assert set_astro_models('SE2.06', flags=flags) is None
+check('1984' in details and 'Williams' in details, details)
+check(set_astro_models('SE2.06', flags=flags) is None)
 _, details = capi.swe_get_astro_models('?', flags)
-assert '2016' in details, details
+check('2016' in details, details)
 before = details
 capi.swe_set_astro_models('unrecognized', flags)
-assert capi.swe_get_astro_models('?', flags)[1] == before
+check(capi.swe_get_astro_models('?', flags)[1] == before)
 capi.swe_set_tid_acc(-20)
 capi.swe_set_astro_models('SE1.80', flags)
-assert capi.swe_get_tid_acc() == capi.SE_TIDAL_DE406
+check(capi.swe_get_tid_acc() == capi.SE_TIDAL_DE406)
 _, details = capi.swe_get_astro_models('?', flags)
-assert '2006' in details, details
+check('2006' in details, details)
 capi.swe_set_astro_models('', flags)
 _, details = capi.swe_get_astro_models('?', flags)
-assert '2020' in details, details
+check('2020' in details, details)
 '''
-        subprocess.run([sys.executable, '-c', script], check=True)
+        subprocess.run([sys.executable, '-c', script], check=True, timeout=60)

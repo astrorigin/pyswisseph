@@ -37,7 +37,8 @@ PyDoc_STRVAR(
     "\n"
     "    * 0: maximum occultation; 1 through 4: first through fourth\n"
     "      contacts.\n"
-    "    * 5 and 6: sunrise and sunset if during the occultation.\n"
+    "    * 5 and 6: rise and set of the occulted object between the first\n"
+    "      and fourth contacts, when calculated.\n"
     "    * 7 through 9: currently unused.\n"
     "\n"
     "    Attributes describe the event at maximum:\n"
@@ -49,12 +50,17 @@ PyDoc_STRVAR(
     "    * 4: object azimuth in degrees from south toward west.\n"
     "    * 5 and 6: true and apparent object altitude in degrees.\n"
     "    * 7: angular separation of Moon and object in degrees.\n"
+    "    * 8: for the Sun, NASA magnitude: attribute 0 for a partial\n"
+    "      eclipse, or attribute 1 for a total or annular eclipse.\n"
+    "    * 9 and 10: for the Sun, Saros series and member, or -99999999 if\n"
+    "      unknown. Indices 8 through 10 are not populated for other objects.\n"
     "\n"
     "    Unwritten values are initialized to zero by the wrapper.\n"
     ":Rtype: tuple[int, str, tuple[float, ...], tuple[float, ...], str]\n"
     ":Raises TypeError: If an argument has an incompatible type or geopos\n"
     "    contains fewer than three numeric items.\n"
-    ":Raises ValueError: If starname contains NUL or exceeds its UTF-8 limit.\n"
+    ":Raises ValueError: If starname is invalid, or an empty starname is\n"
+    "    paired with SE_MOON or its remapped identifiers 9100 through 9199.\n"
     ":Raises OverflowError: If a numeric argument exceeds its C type range.\n"
     "\n"
     "A search without one-try can be long or reach the end of the ephemeris.\n"
@@ -97,6 +103,8 @@ capi_swe_lun_occult_when_loc(PyObject *self, PyObject *args)
                                  "swe_lun_occult_when_loc", "geopos") < 0)
         return NULL;
     if (capi_check_star_number(input, length) < 0)
+        return NULL;
+    if (capi_check_occultation_body(ipl, length) < 0)
         return NULL;
     memcpy(star, input, (size_t) length);
     code = swe_lun_occult_when_loc(start, (int32) ipl, star, (int32) ifl,

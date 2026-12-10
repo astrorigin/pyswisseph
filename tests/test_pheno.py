@@ -3,19 +3,46 @@
 
 import math
 import os
+import pickle
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from typing import get_type_hints
 
 from ephemeris_data import find_ephemeris_path
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import PhenomenaResult, PlanetaryPhenomena
 
 
 class PhenoTests(unittest.TestCase):
+    def test_named_result(self):
+        for suffix in ("", "_ut"):
+            fn = getattr(swisseph, "pheno" + suffix)
+            raw_fn = getattr(capi, "swe_pheno" + suffix)
+            with self.subTest(suffix=suffix):
+                self.assertIs(get_type_hints(fn)["return"], PhenomenaResult)
+                result = fn(2451545, capi.SE_MOON, flags=capi.SEFLG_MOSEPH)
+                raw = raw_fn(2451545, capi.SE_MOON, capi.SEFLG_MOSEPH)
+                self.assertIs(type(result), PhenomenaResult)
+                flags, attributes, message = result
+                self.assertIs(type(attributes), PlanetaryPhenomena)
+                expected = (raw[0], raw[1][:6], raw[2])
+                self.assertEqual((result.return_flags, result.attributes,
+                                  result.message), expected)
+                self.assertEqual((flags, attributes, message), expected)
+                self.assertTrue(result.return_flags & capi.SEFLG_MOSEPH)
+                self.assertEqual(len(result.attributes), 6)
+                self.assertEqual(result[1], attributes)
+                self.assertEqual(hash(result), hash(expected))
+                restored = pickle.loads(pickle.dumps(result))
+                self.assertIs(type(restored), PhenomenaResult)
+                self.assertIs(type(restored.attributes), PlanetaryPhenomena)
+                self.assertEqual(restored, result)
+
     def test_layers_and_attributes(self):
         for suffix in ("", "_ut"):
             raw_fn = getattr(capi, "swe_pheno" + suffix)
@@ -35,8 +62,20 @@ class PhenoTests(unittest.TestCase):
                     if body == capi.SE_MOON:
                         self.assertGreater(attr[5], 0)
                     self.assertEqual(py_fn(2451545, body, flags=capi.SEFLG_MOSEPH),
-                                     (code, attr, message))
+                                     (code, attr[:6], message))
                     self.assertEqual(old_fn(2451545, body, capi.SEFLG_MOSEPH), attr)
+
+    def test_inapplicable_fields(self):
+        for fn in (swisseph.pheno, swisseph.pheno_ut):
+            for body in (capi.SE_SUN, capi.SE_EARTH):
+                with self.subTest(function=fn.__name__, body=body):
+                    a = fn(2451545, body, flags=capi.SEFLG_MOSEPH).attributes
+                    self.assertEqual((a.phase_angle, a.illuminated_fraction,
+                                      a.elongation, a.lunar_parallax), (0.,) * 4)
+            self.assertEqual(fn(2451545, capi.SE_EARTH, flags=capi.SEFLG_MOSEPH)
+                             .attributes.apparent_diameter, 180.)
+            node = fn(2451545, capi.SE_MEAN_NODE, flags=capi.SEFLG_MOSEPH).attributes
+            self.assertEqual((node.apparent_diameter, node.magnitude), (0., 0.))
 
     def test_flags_and_ut_to_tt(self):
         flags = capi.SEFLG_MOSEPH | capi.SEFLG_TRUEPOS
@@ -49,17 +88,33 @@ class PhenoTests(unittest.TestCase):
         self.assertEqual(message, "")
         self.assertEqual(capi.swe_pheno_ut(2451545, capi.SE_MOON, flags),
                          capi.swe_pheno(2451545 + delta, capi.SE_MOON, flags))
+        self.assertEqual(swisseph.pheno_ut(2451545, capi.SE_MOON, flags=flags),
+                         swisseph.pheno(2451545 + delta, capi.SE_MOON, flags=flags))
 
     def test_lunar_topocentric_parallax(self):
         script = '''
+import swisseph
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 capi.swe_set_topo(8.55, 47.37, 400)
-geo = capi.swe_pheno_ut(2451545, capi.SE_MOON, capi.SEFLG_MOSEPH)
-topo = capi.swe_pheno_ut(2451545, capi.SE_MOON, capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR)
-assert topo[0] & capi.SEFLG_TOPOCTR
-assert geo[1][5] > 0 and topo[1][5] > 0 and geo[1][5] != topo[1][5]
+for raw_fn, fn in ((capi.swe_pheno, swisseph.pheno),
+                   (capi.swe_pheno_ut, swisseph.pheno_ut)):
+    geo = fn(2451545, capi.SE_MOON, flags=capi.SEFLG_MOSEPH)
+    flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
+    topo = fn(2451545, capi.SE_MOON, flags=flags)
+    raw = raw_fn(2451545, capi.SE_MOON, flags)
+    check(topo.return_flags & capi.SEFLG_TOPOCTR)
+    check(topo.attributes.lunar_parallax == raw[1][5])
+    check(geo.attributes.lunar_parallax > 0 and topo.attributes.lunar_parallax > 0)
+    check(geo.attributes.lunar_parallax != topo.attributes.lunar_parallax)
 '''
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
 
     def test_errors_defaults_and_validation(self):
         for suffix in ("", "_ut"):
@@ -81,10 +136,16 @@ assert geo[1][5] > 0 and topo[1][5] > 0 and geo[1][5] != topo[1][5]
                     py_fn(2451545, capi.SE_MARS)
                 self.assertEqual((caught.exception.xx, caught.exception.serr), ((3.0,) * 20, "failed"))
             with patch.object(capi, "swe_pheno" + suffix,
-                              return_value=(4, (0.0,) * 20, "warning")) as call:
-                self.assertEqual(py_fn(2451545, capi.SE_MARS), (4, (0.0,) * 20, "warning"))
+                              return_value=(4, tuple(map(float, range(20))), "warning")) as call:
+                result = py_fn(2451545, capi.SE_MARS)
+                a = result.attributes
+                self.assertEqual((a.phase_angle, a.illuminated_fraction, a.elongation,
+                                  a.apparent_diameter, a.magnitude, a.lunar_parallax),
+                                 (0., 1., 2., 3., 4., 5.))
+                self.assertEqual(result, (4, (0., 1., 2., 3., 4., 5.), "warning"))
+                self.assertEqual((result.return_flags, result.message), (4, "warning"))
                 self.assertEqual(call.call_args.args, (2451545.0, capi.SE_MARS, capi.SEFLG_SWIEPH))
-                self.assertEqual(old_fn(2451545, capi.SE_MARS), (0.0,) * 20)
+                self.assertEqual(old_fn(2451545, capi.SE_MARS), tuple(map(float, range(20))))
                 self.assertEqual(call.call_args.args, (2451545, capi.SE_MARS, capi.SEFLG_SWIEPH))
             for value in (float("nan"), float("inf"), 10**1000):
                 error = OverflowError if value == 10**1000 else ValueError
@@ -100,12 +161,24 @@ assert geo[1][5] > 0 and topo[1][5] > 0 and geo[1][5] != topo[1][5]
             env = os.environ.copy()
             env["SE_EPHE_PATH"] = directory
             script = '''
+import swisseph
 from swisseph import capi
-for fn in (capi.swe_pheno, capi.swe_pheno_ut):
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
+for fn, py_fn in ((capi.swe_pheno, swisseph.pheno),
+                  (capi.swe_pheno_ut, swisseph.pheno_ut)):
     code, attr, message = fn(2451545, capi.SE_MARS, capi.SEFLG_SWIEPH)
-    assert code & capi.SEFLG_MOSEPH and not code & capi.SEFLG_SWIEPH, (code, message)
+    check(code & capi.SEFLG_MOSEPH and not code & capi.SEFLG_SWIEPH, (code, message))
+    result = py_fn(2451545, capi.SE_MARS, flags=capi.SEFLG_SWIEPH)
+    check(result == (code, attr[:6], message) and result.return_flags == code)
 '''
-            subprocess.run([sys.executable, "-c", script], env=env, check=True)
+            subprocess.run([sys.executable, "-c", script], env=env, check=True,
+                           timeout=60)
 
     def test_swiss_ephemeris_in_fresh_process(self):
         path = find_ephemeris_path("sepl_18.se1")
@@ -115,8 +188,15 @@ for fn in (capi.swe_pheno, capi.swe_pheno_ut):
         env["SE_EPHE_PATH"] = str(path)
         script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 for fn in (capi.swe_pheno, capi.swe_pheno_ut):
     code, attr, message = fn(2451545, capi.SE_MARS, capi.SEFLG_SWIEPH)
-    assert code & capi.SEFLG_SWIEPH and not message, (code, message)
+    check(code & capi.SEFLG_SWIEPH and not message, (code, message))
 '''
-        subprocess.run([sys.executable, "-c", script], env=env, check=True)
+        subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)

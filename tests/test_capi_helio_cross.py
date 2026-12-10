@@ -59,9 +59,17 @@ class CapiHelioCrossTests(unittest.TestCase):
             env["SE_EPHE_PATH"] = directory
             script = """
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 code, crossing, message = capi.swe_helio_cross(
     capi.SE_MARS, 90, 2451545, capi.SEFLG_SWIEPH, 1)
-assert code == 0 and crossing > 2451545, (code, crossing, message)
-assert "Moshier" in message, message
+check(code == 0 and crossing > 2451545, (code, crossing, message))
+check("Moshier" in message, message)
 """
-            subprocess.run([sys.executable, "-c", script], env=env, check=True)
+            subprocess.run([sys.executable, "-c", script], env=env, check=True,
+                           timeout=60)

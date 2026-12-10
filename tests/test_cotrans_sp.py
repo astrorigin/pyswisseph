@@ -65,15 +65,11 @@ class CotransSpTests(unittest.TestCase):
         self.assertEqual(result[2], 0.0)
         self.assertEqual(result[5], -2.5)
 
-    def test_rejects_long_sequence(self):
-        with self.assertRaisesRegex(
-            ValueError,
-            "coordinates must contain exactly 6 items",
-        ):
-            swisseph.cotrans_sp(
-                (121.34, 43.57, 1.0, 1.1, 5.5, 1.0, 999.0),
-                23.4,
-            )
+    def test_ignores_trailing_items(self):
+        self.assertEqual(
+            swisseph.cotrans_sp((121.34, 43.57, 1.0, 1.1, 5.5, 1.0, 999.0, None), 23.4),
+            swisseph.cotrans_sp((121.34, 43.57, 1.0, 1.1, 5.5, 1.0), 23.4),
+        )
 
     def test_rejects_non_sequence(self):
         with self.assertRaisesRegex(
@@ -84,8 +80,8 @@ class CotransSpTests(unittest.TestCase):
 
     def test_rejects_short_sequence(self):
         with self.assertRaisesRegex(
-            ValueError,
-            "coordinates must contain exactly 6 items",
+            TypeError,
+            "^coordinates must be a sequence of at least 6 items$",
         ):
             swisseph.cotrans_sp(
                 (121.34, 43.57, 1.0, 1.1, 5.5),

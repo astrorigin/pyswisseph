@@ -119,10 +119,17 @@ class NodApsTests(unittest.TestCase):
         env["SE_EPHE_PATH"] = str(path)
         script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 status, _, message = capi.swe_calc(2451545, capi.SE_MARS, capi.SEFLG_SWIEPH)
-assert status & capi.SEFLG_SWIEPH and not message, (status, message)
+check(status & capi.SEFLG_SWIEPH and not message, (status, message))
 for f in (capi.swe_nod_aps, capi.swe_nod_aps_ut):
     result = f(2451545, capi.SE_MARS, capi.SEFLG_SWIEPH | capi.SEFLG_SPEED, capi.SE_NODBIT_OSCU)
-    assert result[0] == 0 and not result[-1], result
+    check(result[0] == 0 and not result[-1], result)
 '''
-        subprocess.run([sys.executable, "-c", script], env=env, check=True)
+        subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)

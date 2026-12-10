@@ -2,18 +2,47 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import os
+import pickle
 import subprocess
 import sys
 import unittest
 from unittest.mock import patch
+from typing import get_type_hints
 
 from ephemeris_data import find_ephemeris_path
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import OccultationLocation
 
 
 class LunOccultWhereTests(unittest.TestCase):
+    def test_named_location(self):
+        fn = swisseph.lun_occult_where
+        self.assertIs(get_type_hints(fn)["return"], OccultationLocation)
+        for jd in (2460409.262, 2451545.0):
+            with self.subTest(jd=jd):
+                result = fn(jd, capi.SE_SUN, flags=capi.SEFLG_MOSEPH)
+                flags, star, geopos, attributes, message = capi.swe_lun_occult_where(
+                    jd, capi.SE_SUN, "", capi.SEFLG_MOSEPH)
+                expected = (flags, geopos[:2], attributes[:11], None, message)
+                self.assertIs(type(result), OccultationLocation)
+                self.assertEqual((result.return_flags, result.geopos, result.attributes,
+                                  result.star_name, result.message), expected)
+                self.assertEqual(tuple(result), expected)
+                self.assertEqual((len(geopos), len(attributes)), (10, 20))
+                self.assertEqual(geopos[2:], (0.0,) * 8)
+                self.assertEqual(result[1], geopos[:2])
+                self.assertEqual(hash(result), hash(expected))
+                restored = pickle.loads(pickle.dumps(result))
+                self.assertIs(type(restored), OccultationLocation)
+                self.assertEqual(restored, result)
+        with patch.object(capi, "swe_lun_occult_where",
+                          return_value=(0, "Star,abc", (1.0,) * 10,
+                                        (2.0,) * 20, "warning")):
+            result = fn(2451545, "Star")
+            self.assertEqual((result.star_name, result.message), ("Star,abc", "warning"))
+
     def test_solar_eclipse_and_no_event(self):
         for jd, expected_event in ((2460409.262, True), (2451545.0, False)):
             with self.subTest(jd=jd):
@@ -27,7 +56,7 @@ class LunOccultWhereTests(unittest.TestCase):
                 self.assertTrue(all(isinstance(x, float) for x in position + attr))
                 self.assertEqual(swisseph.lun_occult_where(
                     tjd_ut=jd, body=capi.SE_SUN, flags=capi.SEFLG_MOSEPH
-                ), (code, position, attr, None, message))
+                ), (code, position[:2], attr[:11], None, message))
                 self.assertEqual(legacy.lun_occult_where(
                     tjdut=jd, body=legacy.SUN, flags=legacy.FLG_MOSEPH
                 ), (code, position, attr))
@@ -90,11 +119,21 @@ class LunOccultWhereTests(unittest.TestCase):
         script = '''
 import swisseph
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 code, _, message = capi.swe_calc(2451545, capi.SE_SUN, capi.SEFLG_SWIEPH)
-assert code & capi.SEFLG_SWIEPH and not message
+check(code & capi.SEFLG_SWIEPH and not message)
 raw = capi.swe_lun_occult_where(2451545, 0, "Spica", capi.SEFLG_MOSEPH)
-assert raw[0] >= 0 and raw[1] == "Spica,alVir", raw
-assert swisseph.lun_occult_where(2451545, "Spica", flags=capi.SEFLG_MOSEPH) == (raw[0], raw[2], raw[3], raw[1], raw[4])
-assert legacy.lun_occult_where(2451545, "Spica", legacy.FLG_MOSEPH) == (raw[0], raw[2], raw[3])
+# No occultation of Spica at this moment: status 0.
+check(raw[0] == 0 and raw[1] == "Spica,alVir", raw)
+result = swisseph.lun_occult_where(2451545, "Spica", flags=capi.SEFLG_MOSEPH)
+check(result == (raw[0], raw[2][:2], raw[3][:11], raw[1], raw[4]))
+check(result.star_name == raw[1] and result.return_flags == raw[0])
+check(legacy.lun_occult_where(2451545, "Spica", legacy.FLG_MOSEPH) == (raw[0], raw[2], raw[3]))
 '''
-        subprocess.run([sys.executable, "-c", script], env=env, check=True)
+        subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)

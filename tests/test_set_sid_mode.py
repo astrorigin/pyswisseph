@@ -23,33 +23,105 @@ setters = {
 }
 setter = setters[sys.argv[1]]
 jd, flags = 2451545.0, capi.SEFLG_MOSEPH | capi.SEFLG_SIDEREAL
-assert setter(capi.SE_SIDM_FAGAN_BRADLEY) is None
+
+# Explicit checks: a bare assert would be stripped if PYTHONOPTIMIZE is
+# inherited from the environment, and the test would then prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
+check(setter(capi.SE_SIDM_FAGAN_BRADLEY) is None, "setter result")
 fagan = capi.swe_get_ayanamsa(jd)
 fagan_pos = capi.swe_calc(jd, capi.SE_MARS, flags)[1]
-assert setter(capi.SE_SIDM_LAHIRI, 123, 456) is None
+check(setter(capi.SE_SIDM_LAHIRI, 123, 456) is None, "setter result")
 lahiri = capi.swe_get_ayanamsa(jd)
 lahiri_pos = capi.swe_calc(jd, capi.SE_MARS, flags)[1]
-assert lahiri != fagan and lahiri_pos != fagan_pos
+check(lahiri != fagan and lahiri_pos != fagan_pos, lahiri, fagan)
 setter(capi.SE_SIDM_LAHIRI)
-assert capi.swe_get_ayanamsa(jd) == lahiri
+check(capi.swe_get_ayanamsa(jd) == lahiri, "Lahiri again")
 setter(capi.SE_SIDM_USER, jd, 20)
-assert abs(capi.swe_get_ayanamsa(jd) - 20) < 1e-10
+check(abs(capi.swe_get_ayanamsa(jd) - 20) < 1e-10, "user ayanamsa")
 delta = capi.swe_deltat_ex(jd, capi.SEFLG_MOSEPH)[0]
 setter(capi.SE_SIDM_USER | capi.SE_SIDBIT_USER_UT, jd, 20)
 user_ut = capi.swe_get_ayanamsa(jd + delta)
 setter(capi.SE_SIDM_USER, jd + delta, 20)
-assert abs(capi.swe_get_ayanamsa(jd + delta) - user_ut) < 1e-9
+check(abs(capi.swe_get_ayanamsa(jd + delta) - user_ut) < 1e-9, "user UT")
 setter(254)
-assert capi.swe_get_ayanamsa(jd) == fagan
+check(capi.swe_get_ayanamsa(jd) == fagan, "unknown mode 254")
 setter(-1)
-assert capi.swe_get_ayanamsa(jd) == fagan
+check(capi.swe_get_ayanamsa(jd) == fagan, "mode -1")
 setter(capi.SE_SIDM_LAHIRI)
 capi.swe_close()
-assert capi.swe_get_ayanamsa(jd) == fagan
+check(capi.swe_get_ayanamsa(jd) == fagan, "after swe_close")
 '''
         for layer in ("capi", "pythonic", "legacy"):
             with self.subTest(layer=layer):
-                subprocess.run([sys.executable, "-c", script, layer], check=True)
+                subprocess.run([sys.executable, "-c", script, layer], check=True,
+                               timeout=60)
+
+    def test_settings_thread_model(self):
+        # Pins the model documented in python_reference.rst, "Native
+        # settings and threads", for the bundled libswe 2: per thread on
+        # Linux (TLS is __thread), process-wide on macOS (no TLS for
+        # __APPLE__) and on Windows (CMake's MSVC flags define WIN32, which
+        # disables TLS). libswe 3 is per thread on every supported platform:
+        # update the expectation when moving to it. MinGW and TLSOFF builds
+        # are not supported. A fresh process starts at the default mode.
+        if sys.platform.startswith("linux"):
+            expected = "private"
+        elif sys.platform in ("darwin", "win32"):
+            expected = "shared"
+        else:
+            self.skipTest(f"thread model not documented for {sys.platform}")
+        result = subprocess.run([sys.executable, "-c", """
+import threading
+from swisseph import capi
+
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
+jd = 2451545.0
+# Mean ayanamsa (no nutation); the returned flags drop SEFLG_SIDEREAL.
+flags = capi.SEFLG_MOSEPH | capi.SEFLG_SIDEREAL | capi.SEFLG_NONUT
+returned = capi.SEFLG_MOSEPH | capi.SEFLG_NONUT
+# Lahiri at J2000, independent of the code under test: its definition in
+# sweph.h (23.245524743 deg at JD 2435553.5) plus general precession
+# 5029.0966 arcsec per century over 43.7823 years. The linear rate is
+# good to well under 1 arcsec here; tolerance 0.001 deg (3.6 arcsec).
+lahiri_reference = 23.245524743 + 5029.0966 / 3600 * (jd - 2435553.5) / 36525
+
+def ayanamsa():
+    status, value, message = capi.swe_get_ayanamsa_ex_ut(jd, flags)
+    check(status == returned and message == "", status, message)
+    return value
+
+default = ayanamsa()            # libswe's default mode, Fagan/Bradley
+check(abs(default - lahiri_reference) > 0.5, default)   # clearly not Lahiri
+
+def worker():
+    check(capi.swe_set_sid_mode(capi.SE_SIDM_LAHIRI, 0, 0) is None)
+    out["worker"] = ayanamsa()
+
+out = {}
+thread = threading.Thread(target=worker)
+thread.start()
+thread.join(10)
+check(not thread.is_alive() and "worker" in out, "worker thread failed")
+check(abs(out["worker"] - lahiri_reference) < 0.001, out["worker"], lahiri_reference)
+main = ayanamsa()
+if main == default:
+    print("private")
+elif main == out["worker"]:
+    print("shared")
+else:
+    raise AssertionError((default, out["worker"], main))
+# The same setting in the main thread gives exactly the worker's value.
+check(capi.swe_set_sid_mode(capi.SE_SIDM_LAHIRI, 0, 0) is None)
+check(ayanamsa() == out["worker"])
+"""], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), expected)
 
     def test_defaults_keywords_and_validation(self):
         with patch.object(capi, "swe_set_sid_mode", return_value=None) as call:

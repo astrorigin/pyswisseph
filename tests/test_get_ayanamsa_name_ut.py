@@ -54,7 +54,7 @@ print(json.dumps([capi.swe_get_ayanamsa_ut(jd),
                   capi.swe_get_ayanamsa(jd + delta)]))
 '''
         completed = subprocess.run([sys.executable, "-c", script], check=True,
-                                   capture_output=True, text=True)
+                                   capture_output=True, text=True, timeout=60)
         values = json.loads(completed.stdout)
         for value in values:
             self.assertIsInstance(value, float)

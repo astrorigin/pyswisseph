@@ -56,7 +56,7 @@ print(json.dumps([initial, stars]))
 '''
         result = json.loads(subprocess.run(
             [sys.executable, "-c", script], env=env, check=True,
-            capture_output=True, text=True,
+            capture_output=True, text=True, timeout=60,
         ).stdout)
         initial, result = result
         self.assertEqual(initial[0], capi.SEFLG_SWIEPH)

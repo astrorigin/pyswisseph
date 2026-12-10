@@ -72,6 +72,13 @@ class CapiHeliacalUtTests(unittest.TestCase):
     def test_topocentric_state_after_error(self):
         script = """
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd = 2451545.0
 site = (8.55, 47.37, 400.0)
 flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
@@ -79,10 +86,10 @@ capi.swe_set_topo(-70, -30, 0)
 before = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
 result = capi.swe_heliacal_ut(jd, site, (0,) * 4, (0,) * 6,
                               "moon", 1, capi.SEFLG_MOSEPH)
-assert result[0] == -1, result
+check(result[0] == -1, result)
 after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
 capi.swe_set_topo(*site)
 expected = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
-assert before != after and after == expected
+check(before != after and after == expected)
 """
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)

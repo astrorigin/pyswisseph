@@ -59,7 +59,7 @@ print(json.dumps({
             check=True,
             capture_output=True,
             env=environment,
-            text=True,
+            text=True, timeout=60,
         )
         result = json.loads(completed.stdout)
 

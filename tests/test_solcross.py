@@ -102,15 +102,22 @@ class SolcrossTests(unittest.TestCase):
         env['SE_EPHE_PATH'] = str(data)
         script = '''
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 for suffix in ('', '_ut'):
     calculate = getattr(capi, 'swe_calc' + suffix)
     cross = getattr(capi, 'swe_solcross' + suffix)
     jd, message = cross(30, 2455334.0, capi.SEFLG_SWIEPH)
-    assert jd > 2455334 and not message, (jd, message)
+    check(jd > 2455334 and not message, (jd, message))
     status, position, warning = calculate(jd, capi.SE_SUN, capi.SEFLG_SWIEPH)
-    assert status & capi.SEFLG_SWIEPH and not warning, (status, warning)
-    assert abs(position[0] - 30) < 1 / 3600000
+    check(status & capi.SEFLG_SWIEPH and not warning, (status, warning))
+    check(abs(position[0] - 30) < 1 / 3600000)
     if not suffix:
-        assert abs(jd - 2455671.9295328567) < 0.00001
+        check(abs(jd - 2455671.9295328567) < 0.00001)
 '''
-        subprocess.run([sys.executable, '-c', script], env=env, check=True)
+        subprocess.run([sys.executable, '-c', script], env=env, check=True, timeout=60)

@@ -50,7 +50,8 @@ PyDoc_STRVAR(
     "    Unwritten values are initialized to zero.\n"
     ":Rtype: tuple[int, str, tuple[float, ...], tuple[float, ...], str]\n"
     ":Raises TypeError: If an argument has an incompatible type.\n"
-    ":Raises ValueError: If starname contains NUL or exceeds its UTF-8 limit.\n"
+    ":Raises ValueError: If starname is invalid, or an empty starname is\n"
+    "    paired with SE_MOON or its remapped identifiers 9100 through 9199.\n"
     ":Raises OverflowError: If a numeric argument exceeds its C type range.\n"
     "\n"
     "Libswe sets its topocentric position and may change tidal acceleration;\n"
@@ -87,6 +88,8 @@ capi_swe_lun_occult_where(PyObject *self, PyObject *args)
         return NULL;
     }
     if (capi_check_star_number(input, length) < 0)
+        return NULL;
+    if (capi_check_occultation_body(ipl, length) < 0)
         return NULL;
     memcpy(star, input, (size_t) length);
     code = swe_lun_occult_where(tjd_ut, (int32) ipl, star, (int32) ifl,

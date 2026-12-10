@@ -53,10 +53,18 @@ class LegacyGetOrbitalElementsTests(unittest.TestCase):
             env["SE_EPHE_PATH"] = directory
             script = """
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 code, elements, message = capi.swe_get_orbital_elements(
     2451545.0, legacy.MARS, legacy.FLG_SWIEPH
 )
-assert code == 0 and "Moshier" in message, (code, message)
-assert legacy.get_orbital_elements(2451545.0, legacy.MARS, legacy.FLG_SWIEPH) == elements
+check(code == 0 and "Moshier" in message, (code, message))
+check(legacy.get_orbital_elements(2451545.0, legacy.MARS, legacy.FLG_SWIEPH) == elements)
 """
-            subprocess.run([sys.executable, "-c", script], env=env, check=True)
+            subprocess.run([sys.executable, "-c", script], env=env, check=True,
+                           timeout=60)

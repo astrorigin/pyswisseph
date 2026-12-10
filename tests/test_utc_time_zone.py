@@ -1,13 +1,33 @@
 # Copyright (c) 2007-2026 Stanislas Marquis <stan@astrorigin.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import pickle
+from typing import get_type_hints
 import unittest
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import CivilDateTime
 
 
 class UtcTimeZoneTests(unittest.TestCase):
+    def test_named_result(self):
+        self.assertIs(get_type_hints(swisseph.utc_time_zone)["return"], CivilDateTime)
+        for offset in (5.75, 1 / 7200):
+            with self.subTest(offset=offset):
+                result = swisseph.utc_time_zone(2024, 1, 1, 0, 1, 0.25, offset)
+                self.assertIs(type(result), CivilDateTime)
+                self.assertIsInstance(result, tuple)
+                year, month, day, hour, minute, second = result
+                self.assertEqual((result.year, result.month, result.day, result.hour,
+                                  result.minute, result.second),
+                                 (year, month, day, hour, minute, second))
+                self.assertEqual(result[0], year)
+                self.assertEqual(hash(result), hash(tuple(result)))
+                restored = pickle.loads(pickle.dumps(result))
+                self.assertIs(type(restored), CivilDateTime)
+                self.assertEqual(restored, result)
+
     def assertDateTimeAlmostEqual(self, actual, expected):
         self.assertEqual(actual[:5], expected[:5])
         self.assertAlmostEqual(actual[5], expected[5], places=7)

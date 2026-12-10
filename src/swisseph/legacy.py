@@ -1053,7 +1053,10 @@ def rise_trans(tjdut, body, rsmi, geopos, atpress=0.0, attemp=0.0, flags=FLG_SWI
     if type(body) is int:
         planet, star = body, ""
     elif type(body) is str:
-        planet, star = 0, body.partition("\0")[0]
+        star = body.partition("\0")[0]
+        # SWE-022: ipl SE_SUN applies solar twilight to a star. An empty
+        # name keeps the historical meaning of the Sun.
+        planet = _capi.SE_ECL_NUT if star else 0
         if len(star.encode("utf-8")) > 2 * MAX_STNAME:
             raise ValueError("starname exceeds 2 * SE_MAX_STNAME UTF-8 bytes")
     else:
@@ -1087,7 +1090,10 @@ def rise_trans_true_hor(tjdut, body, rsmi, geopos, atpress=0.0, attemp=0.0, horh
     if type(body) is int:
         planet, star = body, ""
     elif type(body) is str:
-        planet, star = 0, body.partition("\0")[0]
+        star = body.partition("\0")[0]
+        # SWE-022: ipl SE_SUN applies solar twilight to a star. An empty
+        # name keeps the historical meaning of the Sun.
+        planet = _capi.SE_ECL_NUT if star else 0
         if len(star.encode("utf-8")) > 2 * MAX_STNAME:
             raise ValueError("starname exceeds 2 * SE_MAX_STNAME UTF-8 bytes")
     else:

@@ -28,17 +28,24 @@ class CapiHousesArmcTests(unittest.TestCase):
     def test_sunshine_input_saved_state_and_error(self):
         script = """
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 f = capi.swe_houses_armc
 empty = (0,) * 9
 status, cusps, ascmc = f(120, 47, 23.4, ord("I"), empty + (10,))
-assert status == 0 and ascmc[9] == 10, (status, ascmc)
+check(status == 0 and ascmc[9] == 10, (status, ascmc))
 again = f(120, 47, 23.4, ord("I"), empty + (99,))
-assert again == (status, cusps, ascmc), again
+check(again == (status, cusps, ascmc), again)
 status, cusps, ascmc = f(120, 47, 23.4, ord("I"), empty + (25,))
-assert status == -1 and cusps == (0.0,) * 13, (status, cusps)
-assert ascmc == (0.0,) * 9 + (25.0,), ascmc
+check(status == -1 and cusps == (0.0,) * 13, (status, cusps))
+check(ascmc == (0.0,) * 9 + (25.0,), ascmc)
 """
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
 
     def test_arguments(self):
         function = capi.swe_houses_armc

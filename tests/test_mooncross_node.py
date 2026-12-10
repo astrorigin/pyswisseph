@@ -2,18 +2,50 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import os
+import pickle
 import subprocess
 import sys
 import unittest
 from unittest.mock import patch
+from typing import get_type_hints
 
 from ephemeris_data import find_ephemeris_path
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import LunarNodeCrossingResult
 
 
 class MooncrossNodeTests(unittest.TestCase):
+    def test_named_results_for_both_time_scales(self):
+        for name in ("mooncross_node", "mooncross_node_ut"):
+            fn = getattr(swisseph, name)
+            raw_fn = getattr(capi, "swe_" + name)
+            with self.subTest(function=name):
+                self.assertIs(get_type_hints(fn)["return"], LunarNodeCrossingResult)
+                result = fn(2451545, flags=capi.SEFLG_MOSEPH)
+                raw = raw_fn(2451545, capi.SEFLG_MOSEPH)
+                self.assertIs(type(result), LunarNodeCrossingResult)
+                jd, longitude, latitude, message = result
+                self.assertEqual((result.julian_day, result.longitude,
+                                  result.latitude, result.message), raw)
+                self.assertEqual((jd, longitude, latitude, message), raw)
+                self.assertEqual(result[1], longitude)
+                self.assertEqual(hash(result), hash(raw))
+                restored = pickle.loads(pickle.dumps(result))
+                self.assertIs(type(restored), LunarNodeCrossingResult)
+                self.assertEqual(restored, result)
+                with patch.object(capi, "swe_" + name,
+                                  return_value=(2451546.0, 12.0, 0.0, "warning")):
+                    self.assertEqual(fn(2451545).message, "warning")
+                with patch.object(capi, "swe_" + name,
+                                  return_value=(2451544.5, 12.0, -0.5, "failed")):
+                    with self.assertRaises(swisseph.SwissEphemerisError) as caught:
+                        fn(2451545)
+                    self.assertEqual((caught.exception.return_code, caught.exception.xx,
+                                      caught.exception.serr),
+                                     (-1, (2451544.5, 12.0, -0.5), "failed"))
+
     def test_crossings_and_interfaces(self):
         flags = capi.SEFLG_MOSEPH
         for start in (2451545.0, 2460000.0):
@@ -86,15 +118,22 @@ class MooncrossNodeTests(unittest.TestCase):
         script = '''
 import swisseph
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 status, _, message = capi.swe_calc(2451545, capi.SE_MOON, capi.SEFLG_SWIEPH)
-assert status & capi.SEFLG_SWIEPH and not message, (status, message)
+check(status & capi.SEFLG_SWIEPH and not message, (status, message))
 result = capi.swe_mooncross_node(2451545, capi.SEFLG_SWIEPH)
 crossing, longitude, latitude, message = result
-assert crossing > 2451545 and abs(latitude) < 1/3600000 and not message, result
+check(crossing > 2451545 and abs(latitude) < 1/3600000 and not message, result)
 status, position, warning = capi.swe_calc(crossing, capi.SE_MOON, capi.SEFLG_SWIEPH)
-assert status & capi.SEFLG_SWIEPH and not warning
-assert abs(position[0] - longitude) < 1e-8 and abs(position[1] - latitude) < 1e-8
-assert swisseph.mooncross_node(2451545) == result
-assert legacy.mooncross_node(2451545) == result[:3]
+check(status & capi.SEFLG_SWIEPH and not warning)
+check(abs(position[0] - longitude) < 1e-8 and abs(position[1] - latitude) < 1e-8)
+check(swisseph.mooncross_node(2451545) == result)
+check(legacy.mooncross_node(2451545) == result[:3])
 '''
-        subprocess.run([sys.executable, "-c", script], env=env, check=True)
+        subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)

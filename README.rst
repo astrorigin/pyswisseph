@@ -7,6 +7,16 @@ It calculates positions of celestial bodies, eclipses, and other astronomical
 phenomena. The available bodies and date ranges depend on the ephemeris and
 data files used.
 
+Installation
+============
+
+Install Pyswisseph from PyPI with Python 3.10 or later::
+
+    python -m pip install pyswisseph
+
+The wheels include the Swiss Ephemeris library. Releases before 2.10.04.1
+provide the `previous API <docs/programmers_manual/migration.rst>`_.
+
 Usage Example
 =============
 
@@ -20,13 +30,19 @@ Moshier ephemeris, which needs no data files::
     >>> import swisseph as swe
     >>> from swisseph import constants as c
     >>> jd = swe.julday(2000, 1, 1, hour=12.0)
-    >>> flags, coordinates, message = swe.calc_ut(
+    >>> result = swe.calc_ut(
     ...     jd, c.SE_SUN, flags=c.SEFLG_MOSEPH | c.SEFLG_SPEED
     ... )
-    >>> round(coordinates[0], 6)
+    >>> isinstance(result.coordinates, swe.types.SphericalCoordinates)
+    True
+    >>> round(result.coordinates.longitude, 6)
     280.36892
-    >>> bool(flags & c.SEFLG_MOSEPH), message
+    >>> bool(result.return_flags & c.SEFLG_MOSEPH), result.message
     (True, '')
+
+Named results expose longitude, latitude, distance and their rates by
+name, together with the returned flags and native diagnostic. Coordinate
+vectors also support tuple indexing and unpacking.
 
 Use ``swisseph.capi`` when porting C code or when you need to handle native
 return codes directly. It keeps the ``swe_*`` names and positional arguments
@@ -41,9 +57,9 @@ of the C interface. The same calculation looks like this::
     280.36892
 
 For this calculation, a nonnegative code contains the flags actually used.
-Both interfaces return diagnostic messages on success. On a fatal calculation
-error, CAPI returns the negative code and message, and the Python API raises
-``SwissEphemerisError`` with both available as attributes.
+Both interfaces expose the native diagnostic field on success. On a fatal
+calculation error, CAPI returns the negative code and message, and the
+Python API raises ``SwissEphemerisError`` with both available as attributes.
 
 Existing code written for the original Python API can use ``swisseph.legacy``
 as a compatibility layer.
@@ -63,7 +79,9 @@ Clone the Github repository with command:
 ``git clone --recurse-submodules https://github.com/astrorigin/pyswisseph``
 
 See the `installation guide <docs/programmers_manual/installation.rst>`_
-for build and test instructions.
+to build and test this checkout.
+
+See the `Python reference <docs/programmers_manual/python_reference.rst>`_.
 
 Licensing
 =========

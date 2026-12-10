@@ -125,7 +125,7 @@ class InputValidationTests(unittest.TestCase):
             capi.swe_heliacal_ut(math.nan, site, atm, obs, "Mercury", 1, flags)
         with self.assertRaisesRegex(ValueError, r"dgeo\[0\] must be finite"):
             capi.swe_heliacal_ut(jd, (math.nan, 0, 0), atm, obs, "Mercury", 1, flags)
-        with self.assertRaisesRegex(ValueError, "latitude must be between"):
+        with self.assertRaisesRegex(ValueError, r"^geopos\[1\] must be between -90 and 90 degrees$"):
             swisseph.heliacal_ut(jd, (0, 91, 0), "Mercury", 1)
         with self.assertRaisesRegex(ValueError, "event_type must be between 1 and 4"):
             swisseph.heliacal_pheno_ut(jd, site, "Mercury", 100)
@@ -138,14 +138,15 @@ class InputValidationTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "^calc_flag must be constants"):
             swisseph.azalt(None, -1, None, None)
-        with self.assertRaisesRegex(TypeError, "^geopos must be a sequence of at least three items$"):
+        # An iterator is a valid geopos; the date is checked next.
+        with self.assertRaisesRegex(TypeError, "^tjd_ut must be a real number$"):
             swisseph.sol_eclipse_how(None, iter(site))
         with self.assertRaisesRegex(TypeError, "^tjd_start must be a real number$"):
             swisseph.lun_eclipse_when_loc(None, iter(site))
         mapping = dict(enumerate(site))
         with self.assertRaisesRegex(TypeError, "^geopos must be a sequence$"):
             swisseph.azalt(jd, 0, mapping, position)
-        with self.assertRaisesRegex(TypeError, "^geopos must be a sequence of at least"):
+        with self.assertRaisesRegex(TypeError, "^geopos must be a sequence$"):
             swisseph.lun_eclipse_how(jd, mapping)
 
     def test_lunation_bounds_come_from_capi(self):
@@ -174,7 +175,9 @@ class InputValidationTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "compatible angular flags"):
                         function(*args, flags=flag)
 
-    def test_indexed_geopos_reads_prefix_before_conversion(self):
+    def test_geopos_reads_prefix_before_conversion(self):
+        # Items are taken in iteration order; here through the __getitem__
+        # iteration protocol, which ends with IndexError.
         log = []
 
         class Coordinate:
@@ -183,28 +186,34 @@ class InputValidationTests(unittest.TestCase):
                 return 0.0
 
         class Site:
-            def __init__(self, missing=False):
-                self.missing = missing
+            def __init__(self, size=4, error=IndexError):
+                self.size, self.error = size, error
 
             def __len__(self):
                 log.append("len")
-                return 4
+                return self.size
 
             def __getitem__(self, index):
                 log.append(index)
-                if index == 2 and self.missing:
-                    raise KeyError(index)
+                if index >= self.size:
+                    raise self.error(index)
                 return Coordinate()
 
-        with self.assertRaisesRegex(TypeError, "^geopos must be a sequence of at least three items$"):
-            swisseph.lun_eclipse_how(2451545.0, Site(missing=True))
-        self.assertEqual(log, ["len", 0, 1, 2])
+        with self.assertRaisesRegex(TypeError, "^geopos must be a sequence of at least 3 items$"):
+            swisseph.lun_eclipse_how(2451545.0, Site(size=2))
+        self.assertEqual(log, [0, 1, 2])
+        log.clear()
+        # Another exception from the object is not a short sequence.
+        with self.assertRaises(KeyError):
+            swisseph.lun_eclipse_how(2451545.0, Site(size=2, error=KeyError))
+        self.assertEqual(log, [0, 1, 2])
         log.clear()
         swisseph.lun_eclipse_how(
             2451545.0, Site(), flags=swisseph.constants.SEFLG_MOSEPH
         )
-        self.assertEqual(log, ["len", 0, 1, 2, "float", "float", "float"])
-        with self.assertRaisesRegex(ValueError, "^geographic latitude must be between"):
+        # The fourth item is never requested.
+        self.assertEqual(log, [0, 1, 2, "float", "float", "float"])
+        with self.assertRaisesRegex(ValueError, r"^geopos\[1\] must be between -90 and 90 degrees$"):
             swisseph.lun_eclipse_how(2451545.0, (0, 91, 0, object()))
 
     def test_latin1_markers_and_ascii_house_system(self):

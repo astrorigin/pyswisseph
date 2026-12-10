@@ -17,6 +17,13 @@ class SetTidAccTests(unittest.TestCase):
 import sys
 import swisseph
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 setters = {
     "capi": capi.swe_set_tid_acc,
     "pythonic": lambda x: swisseph.set_tid_acc(acceleration=x),
@@ -25,34 +32,35 @@ setters = {
 setter = setters[sys.argv[1]]
 directory = sys.argv[2]
 # A setter call alone does not initialize libswe.
-assert setter(-30.0) is None
-assert capi.swe_get_tid_acc() == -30.0
+check(setter(-30.0) is None)
+check(capi.swe_get_tid_acc() == -30.0)
 capi.swe_set_sid_mode(capi.SE_SIDM_FAGAN_BRADLEY, 0, 0)
-assert capi.swe_get_tid_acc() == capi.SE_TIDAL_DEFAULT
-assert setter(-20.0) is None
+check(capi.swe_get_tid_acc() == capi.SE_TIDAL_DEFAULT)
+check(setter(-20.0) is None)
 delta1, _ = capi.swe_deltat_ex(1000000, capi.SEFLG_MOSEPH)
-assert capi.swe_get_tid_acc() == -20.0
-assert setter(-30.0) is None
+check(capi.swe_get_tid_acc() == -20.0)
+check(setter(-30.0) is None)
 delta2, _ = capi.swe_deltat_ex(1000000, capi.SEFLG_MOSEPH)
-assert delta1 != delta2 and capi.swe_get_tid_acc() == -30.0
-assert setter(capi.SE_TIDAL_AUTOMATIC) is None
-assert capi.swe_get_tid_acc() == capi.SE_TIDAL_DEFAULT
+check(delta1 != delta2 and capi.swe_get_tid_acc() == -30.0)
+check(setter(capi.SE_TIDAL_AUTOMATIC) is None)
+check(capi.swe_get_tid_acc() == capi.SE_TIDAL_DEFAULT)
 capi.swe_deltat_ex(1000000, capi.SEFLG_MOSEPH)
-assert capi.swe_get_tid_acc() == capi.SE_TIDAL_DE404
+check(capi.swe_get_tid_acc() == capi.SE_TIDAL_DE404)
 for reset in (lambda: capi.swe_close(),
               lambda: capi.swe_set_ephe_path(directory),
               lambda: capi.swe_set_jpl_file("absent.eph")):
     setter(-30.0)
-    assert capi.swe_get_tid_acc() == -30.0
+    check(capi.swe_get_tid_acc() == -30.0)
     reset()
-    assert capi.swe_get_tid_acc() != -30.0
+    check(capi.swe_get_tid_acc() != -30.0)
     capi.swe_deltat_ex(1000000, capi.SEFLG_MOSEPH)
-    assert capi.swe_get_tid_acc() == capi.SE_TIDAL_DE404
+    check(capi.swe_get_tid_acc() == capi.SE_TIDAL_DE404)
 '''
         with tempfile.TemporaryDirectory() as directory:
             for layer in ("capi", "pythonic", "legacy"):
                 with self.subTest(layer=layer):
-                    subprocess.run([sys.executable, "-c", script, layer, directory], check=True)
+                    subprocess.run([sys.executable, "-c", script, layer, directory], check=True,
+                                   timeout=60)
 
     def test_keyword_forwarding_and_validation(self):
         with patch.object(capi, "swe_set_tid_acc", return_value=None) as call:

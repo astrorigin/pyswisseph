@@ -48,12 +48,11 @@ class CotransTests(unittest.TestCase):
 
         self.assertEqual(result[2], -2.5)
 
-    def test_rejects_long_sequence(self):
-        with self.assertRaisesRegex(
-            ValueError,
-            "coordinates must contain exactly 3 items",
-        ):
-            swisseph.cotrans((121.34, 43.57, 1.0, 999.0), 23.4)
+    def test_ignores_trailing_items(self):
+        self.assertEqual(
+            swisseph.cotrans((121.34, 43.57, 1.0, 999.0, "speed"), 23.4),
+            swisseph.cotrans((121.34, 43.57, 1.0), 23.4),
+        )
 
     def test_rejects_non_sequence(self):
         with self.assertRaisesRegex(
@@ -64,8 +63,8 @@ class CotransTests(unittest.TestCase):
 
     def test_rejects_short_sequence(self):
         with self.assertRaisesRegex(
-            ValueError,
-            "coordinates must contain exactly 3 items",
+            TypeError,
+            "^coordinates must be a sequence of at least 3 items$",
         ):
             swisseph.cotrans((121.34, 43.57), 23.4)
 

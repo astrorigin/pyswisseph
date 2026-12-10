@@ -44,7 +44,12 @@ PyDoc_STRVAR(
     "    make the dip formula undefined and produce NaN.\n"
     ":Rtype: tuple[float, tuple[float, ...]]\n"
     ":Raises TypeError: If an argument cannot be converted to its C type.\n"
-    ":Raises OverflowError: If an argument exceeds its C type range."
+    ":Raises OverflowError: If an argument exceeds its C type range.\n"
+    "\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "SWE-008. The horizon dip formula can yield NaN below sea level or with\n"
+    "some atmospheric inputs.\n"
 );
 
 static PyObject *

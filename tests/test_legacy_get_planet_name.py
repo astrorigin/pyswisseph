@@ -35,9 +35,17 @@ class LegacyGetPlanetNameTests(unittest.TestCase):
             env["SE_EPHE_PATH"] = directory
             script = """
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 capi.swe_calc(2451545.0, capi.SE_SUN, capi.SEFLG_SWIEPH)
-assert legacy.get_planet_name(planet=legacy.AST_OFFSET + 54321) == "Example asteroid"
-assert legacy.get_planet_name(legacy.AST_OFFSET + 54322) == ""
-assert legacy.get_planet_name(legacy.AST_OFFSET + 54323) == ""
+check(legacy.get_planet_name(planet=legacy.AST_OFFSET + 54321) == "Example asteroid")
+check(legacy.get_planet_name(legacy.AST_OFFSET + 54322) == "")
+check(legacy.get_planet_name(legacy.AST_OFFSET + 54323) == "")
 """
-            subprocess.run([sys.executable, "-c", script], env=env, check=True)
+            subprocess.run([sys.executable, "-c", script], env=env, check=True,
+                           timeout=60)

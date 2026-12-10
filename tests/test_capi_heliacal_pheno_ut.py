@@ -48,15 +48,26 @@ class CapiHeliacalPhenoTests(unittest.TestCase):
             env["SE_EPHE_PATH"] = directory
             script = """
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
+# libswe applies SE_EPHE_PATH only in swe_set_ephe_path(). Before that call,
+# it reads the star catalogue from the built-in path, which may hold one.
+capi.swe_set_ephe_path(None)
 args = (2451545.0, (8.55, 47.37, 400), (0,) * 4, (0,) * 6,
         "zzunknown", capi.SE_HELIACAL_RISING, capi.SEFLG_MOSEPH)
 code, values, atmosphere, observer, message = capi.swe_heliacal_pheno_ut(*args)
-assert code == -1 and message, (code, message)
-assert values == (0.0,) * 50
-assert atmosphere[0] > 0 and atmosphere[2] == 40
-assert observer[:4] == (36.0, 1.0, 1.0, 1.0)
+check(code == -1 and "sefstars.txt' not found" in message, (code, message))
+check(values == (0.0,) * 50)
+check(atmosphere[0] > 0 and atmosphere[2] == 40)
+check(observer[:4] == (36.0, 1.0, 1.0, 1.0))
 """
-            subprocess.run([sys.executable, "-c", script], env=env, check=True)
+            subprocess.run([sys.executable, "-c", script], env=env, check=True,
+                           timeout=60)
 
     def test_conversions(self):
         function = capi.swe_heliacal_pheno_ut
@@ -83,6 +94,13 @@ assert observer[:4] == (36.0, 1.0, 1.0, 1.0)
     def test_topocentric_state(self):
         script = """
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd = 2451545.0
 site = (8.55, 47.37, 400.0)
 flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
@@ -91,10 +109,11 @@ before = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
 result = capi.swe_heliacal_pheno_ut(
     jd, site, (0,) * 4, (0,) * 6, "venus", 1,
     capi.SEFLG_MOSEPH | capi.SE_HELFLAG_NO_DETAILS)
-assert result[0] == 0, result[4]
+if not (result[0] == 0):
+    raise AssertionError(result[4])
 after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
 capi.swe_set_topo(*site)
 expected = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
-assert before != after and after == expected
+check(before != after and after == expected)
 """
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)

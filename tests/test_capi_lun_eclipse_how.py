@@ -61,16 +61,23 @@ class CapiLunEclipseHowTests(unittest.TestCase):
     def test_topocentric_state_in_fresh_process(self):
         script = """
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd = 2459891.9583333335
 flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
 site = (-122, 37, 0)
 capi.swe_set_topo(8.55, 47.37, 400)
 before = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
 capi.swe_lun_eclipse_how(jd, capi.SEFLG_MOSEPH, None)
-assert capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1] == before
+check(capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1] == before)
 capi.swe_lun_eclipse_how(jd, capi.SEFLG_MOSEPH, site)
 after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
 capi.swe_set_topo(*site)
-assert after != before and capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1] == after
+check(after != before and capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1] == after)
 """
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)

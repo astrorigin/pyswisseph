@@ -15,6 +15,13 @@ class SetDeltaTUserdefTests(unittest.TestCase):
         script = '''
 import swisseph
 from swisseph import capi, legacy, constants
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 setters = {
     "capi": capi.swe_set_delta_t_userdef,
     "pythonic": lambda x: swisseph.set_delta_t_userdef(delta_t=x),
@@ -23,27 +30,28 @@ setters = {
 setter = setters[__import__("sys").argv[1]]
 jd, flags, value = 2451545.0, capi.SEFLG_MOSEPH, 0.125
 automatic, _ = capi.swe_deltat_ex(jd, flags)
-assert automatic != value
-assert setter(value) is None
-assert capi.swe_deltat(jd) == value
-assert capi.swe_deltat_ex(jd, flags)[0] == value
-assert swisseph.deltat(jd) == value
-assert swisseph.deltat_ex(jd, flags)[0] == value
+check(automatic != value)
+check(setter(value) is None)
+check(capi.swe_deltat(jd) == value)
+check(capi.swe_deltat_ex(jd, flags)[0] == value)
+check(swisseph.deltat(jd) == value)
+check(swisseph.deltat_ex(jd, flags)[0] == value)
 ut = capi.swe_calc_ut(jd, capi.SE_MARS, flags)
 et = capi.swe_calc(jd + value, capi.SE_MARS, flags)
-assert ut == et, (ut, et)
+check(ut == et, (ut, et))
 capi.swe_close()
-assert capi.swe_deltat_ex(jd, flags)[0] == value
-assert setter(constants.SE_DELTAT_AUTOMATIC) is None
-assert capi.swe_deltat_ex(jd, flags)[0] == automatic
-assert setter(0.0) is None
-assert capi.swe_deltat_ex(jd, flags)[0] == 0.0
-assert setter(-0.25) is None
-assert capi.swe_deltat_ex(jd, flags)[0] == -0.25
+check(capi.swe_deltat_ex(jd, flags)[0] == value)
+check(setter(constants.SE_DELTAT_AUTOMATIC) is None)
+check(capi.swe_deltat_ex(jd, flags)[0] == automatic)
+check(setter(0.0) is None)
+check(capi.swe_deltat_ex(jd, flags)[0] == 0.0)
+check(setter(-0.25) is None)
+check(capi.swe_deltat_ex(jd, flags)[0] == -0.25)
 '''
         for layer in ("capi", "pythonic", "legacy"):
             with self.subTest(layer=layer):
-                subprocess.run([sys.executable, "-c", script, layer], check=True)
+                subprocess.run([sys.executable, "-c", script, layer], check=True,
+                               timeout=60)
 
     def test_keyword_forwarding_and_validation(self):
         with patch.object(capi, "swe_set_delta_t_userdef", return_value=None) as call:

@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import math
+import pickle
+from typing import get_type_hints
 import unittest
 from unittest.mock import patch
 
 import swisseph
 from swisseph import capi, constants, legacy
+from swisseph.types import CalendarDateTime
 
 
 class RevjulTests(unittest.TestCase):
@@ -34,6 +37,28 @@ class RevjulTests(unittest.TestCase):
                     self.assertAlmostEqual(swisseph.julday(*expected, cal), jd, places=8)
         self.assertNotEqual(swisseph.revjul(2299160.5, capi.SE_GREG_CAL),
                             swisseph.revjul(2299160.5, capi.SE_JUL_CAL))
+
+    def test_named_result(self):
+        self.assertIs(get_type_hints(swisseph.revjul)["return"], CalendarDateTime)
+        for cal in (capi.SE_GREG_CAL, capi.SE_JUL_CAL):
+            for date in ((2000, 1, 1, 12.0), (0, 1, 1, 6.5),
+                         (-500, 3, 1, 23.25)):
+                with self.subTest(cal=cal, date=date):
+                    jd = swisseph.julday(*date, cal)
+                    result = swisseph.revjul(jd, cal)
+                    expected = capi.swe_revjul(jd, cal)
+                    self.assertIs(type(result), CalendarDateTime)
+                    self.assertIsInstance(result, tuple)
+                    year, month, day, hour = result
+                    self.assertEqual((year, month, day, hour), expected)
+                    self.assertEqual((result.year, result.month, result.day,
+                                      result.hour), expected)
+                    self.assertEqual(result[0], expected[0])
+                    self.assertEqual(result, expected)
+                    self.assertEqual(hash(result), hash(expected))
+                    restored = pickle.loads(pickle.dumps(result))
+                    self.assertIs(type(restored), CalendarDateTime)
+                    self.assertEqual(restored, result)
 
     def test_invalid_arguments(self):
         for cal in (-1, 2):

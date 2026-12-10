@@ -1,7 +1,7 @@
 # Copyright (c) 2007-2026 Stanislas Marquis <stan@astrorigin.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Generate the CAPI stub from a built swisseph package.
+"""Generate the CAPI and constants stubs from a built swisseph package.
 
 From the repository root, configure and build the project first:
 
@@ -12,16 +12,18 @@ Use the same Python interpreter that CMake selected for the build:
 
     python tools/generate_stubs.py --build-dir build
 
-This imports swisseph.capi from the specified build directory and writes
-src/swisseph/capi.pyi. Rebuild before regenerating after changing CAPI
-docstrings or exports. Function signatures and types come from docstrings;
-constant names and types come from the compiled extension.
+This imports swisseph.capi and swisseph.constants from the specified build
+directory and writes src/swisseph/capi.pyi and src/swisseph/constants.pyi.
+Rebuild before regenerating after changing CAPI docstrings or exports.
+Function signatures and types come from docstrings. Constant names, types
+and descriptions come from the constant table compiled into the extension
+(src/swisseph/capi/constants.c); both stubs use the same inventory.
 
-To check whether the existing stub is up to date without writing it:
+To check whether the existing stubs are up to date without writing them:
 
     python tools/generate_stubs.py --build-dir build --check
 
-The check exits with a nonzero status if the stub is missing or differs.
+The check exits with a nonzero status if a stub is missing or differs.
 The build directory can be absolute or relative to the current directory.
 """
 
@@ -37,7 +39,13 @@ import sys
 import textwrap
 
 
-STUB = Path(__file__).resolve().parents[1] / "src/swisseph/capi.pyi"
+PACKAGE = Path(__file__).resolve().parents[1] / "src/swisseph"
+CAPI_STUB = PACKAGE / "capi.pyi"
+CONSTANTS_STUB = PACKAGE / "constants.pyi"
+COPYRIGHT = (
+    "# Copyright (c) 2007-2026 Stanislas Marquis <stan@astrorigin.com>\n"
+    "# SPDX-License-Identifier: AGPL-3.0-or-later\n"
+)
 CONSTANT_TYPES = (int, float, str)
 INPUT_TYPES = {
     "int": "SupportsIndex",
@@ -145,33 +153,148 @@ def function_stub(function):
     return start + "\n" + "".join(f"    {param},\n" for param in params) + end
 
 
-def generate(capi):
+def check_export_name(name):
+    if not name.isidentifier() or keyword.iskeyword(name):
+        raise ValueError(f"invalid CAPI export name {name!r}")
+
+
+def constant_inventory(capi):
+    """Return (name, type name) for each CAPI constant, sorted by name.
+
+    The constants are the non-function public exports of the extension,
+    registered from the constant table in src/swisseph/capi/constants.c.
+    """
     constants = []
+    for name, value in sorted(vars(capi).items()):
+        if name.startswith("_") or inspect.isbuiltin(value):
+            continue
+        check_export_name(name)
+        if type(value) not in CONSTANT_TYPES:
+            raise ValueError(f"unsupported CAPI export {name!r}")
+        constants.append((name, type(value).__name__))
+    return constants
+
+
+def private_exports(capi):
+    """Return stub declarations for the private CAPI exports.
+
+    Only _constant_docs exists: the extension builds it from the constant
+    table as a dict of str names to str descriptions. Any other private
+    export must be added here explicitly.
+    """
+    declarations = []
+    for name, value in sorted(vars(capi).items()):
+        if not name.startswith("_") or (name.startswith("__") and name.endswith("__")):
+            continue
+        if name != "_constant_docs":
+            raise ValueError(f"unsupported private CAPI export {name!r}")
+        if type(value) is not dict or not value or not all(
+            type(key) is str and type(item) is str for key, item in value.items()
+        ):
+            raise ValueError(f"swisseph.capi.{name} is not a non-empty dict of str")
+        declarations.append(f"{name}: dict[str, str]")
+    return declarations
+
+
+def generate(capi, inventory):
     functions = []
     for name, value in sorted(vars(capi).items()):
-        if name.startswith("_"):
+        if name.startswith("_") or not inspect.isbuiltin(value):
             continue
-        if not name.isidentifier() or keyword.iskeyword(name):
-            raise ValueError(f"invalid CAPI export name {name!r}")
-        if inspect.isbuiltin(value):
-            try:
-                functions.append(function_stub(value))
-            except ValueError as exc:
-                raise ValueError(f"swisseph.capi.{name}: {exc}") from exc
-        elif type(value) in CONSTANT_TYPES:
-            constants.append(f"{name}: {type(value).__name__}")
-        else:
-            raise ValueError(f"unsupported CAPI export {name!r}")
+        check_export_name(name)
+        try:
+            functions.append(function_stub(value))
+        except ValueError as exc:
+            raise ValueError(f"swisseph.capi.{name}: {exc}") from exc
+    constants = [f"{name}: {annotation}" for name, annotation in inventory]
+    constants += private_exports(capi)
 
     header = (
-        "# Copyright (c) 2007-2026 Stanislas Marquis <stan@astrorigin.com>\n"
-        "# SPDX-License-Identifier: AGPL-3.0-or-later\n"
-        "# Generated by tools/generate_stubs.py. Edit the CAPI docstrings.\n"
+        COPYRIGHT
+        + "# Generated by tools/generate_stubs.py. Edit the CAPI docstrings.\n"
         "\n"
         "from typing import Sequence, SupportsFloat, SupportsIndex"
     )
     stub = "\n\n".join((header, "\n".join(constants), "\n\n".join(functions))) + "\n"
-    ast.parse(stub, filename=str(STUB))
+    ast.parse(stub, filename=str(CAPI_STUB))
+    return stub.encode("utf-8")
+
+
+def string_literal(text, indent=""):
+    """Return a docstring literal for text, indented after its first line.
+
+    Triple quotes keep multiline descriptions readable. Text the literal
+    could not reproduce, such as control characters, uses repr().
+    """
+    if all(char == "\n" or char.isprintable() for char in text):
+        # Escape backslashes, then every quote followed by a quote or ending
+        # the text: no run of quotes can then close the literal early.
+        body = re.sub(r'"(?="|\Z)', r'\\"', text.replace("\\", "\\\\"))
+        body = "\n".join(
+            indent + line if line and number else line
+            for number, line in enumerate(body.split("\n"))
+        )
+        if indent and "\n" in text:
+            body += "\n" + indent
+        literal = f'"""{body}"""'
+    else:
+        literal = repr(text)
+    value = ast.literal_eval(literal)
+    if inspect.cleandoc(value) != inspect.cleandoc(text) or (
+        not indent and value != text
+    ):
+        raise ValueError(f"cannot quote {text!r}")
+    return literal
+
+
+def generate_constants(capi, constants, inventory):
+    """Return constants.pyi: each constant as Final, then the functions."""
+    names = [name for name, _ in inventory]
+    public = list(constants.__all__)
+    if [name for name in public if name in names] != names:
+        raise ValueError("swisseph.constants.__all__ does not list the CAPI constants")
+    docs = capi._constant_docs
+    if not isinstance(docs, dict) or sorted(docs) != names:
+        raise ValueError("CAPI constant descriptions do not match the constants")
+
+    entries = []
+    for name, annotation in inventory:
+        if getattr(constants, name) is not getattr(capi, name):
+            raise ValueError(f"swisseph.constants.{name} is not the CAPI constant")
+        doc = docs[name]
+        if not isinstance(doc, str) or not doc.strip():
+            raise ValueError(f"missing description for {name}")
+        entries.append(f"{name}: Final[{annotation}]\n{string_literal(doc)}")
+    for name in public:
+        if name in names:
+            continue
+        function = getattr(constants, name)
+        if not inspect.isfunction(function) or function.__module__ != constants.__name__:
+            raise ValueError(f"unsupported swisseph.constants export {name!r}")
+        signature = inspect.signature(function)
+        parameters = list(signature.parameters.values())
+        if signature.return_annotation is signature.empty or any(
+            p.annotation is p.empty for p in parameters
+        ):
+            raise ValueError(f"swisseph.constants.{name} is not fully annotated")
+        doc = inspect.getdoc(function)
+        if not doc:
+            raise ValueError(f"swisseph.constants.{name} has no docstring")
+        entries.append(
+            f"def {name}{signature}:\n    {string_literal(doc, '    ')}\n    ..."
+        )
+
+    header = (
+        COPYRIGHT
+        + "# Generated by tools/generate_stubs.py from the constant table in\n"
+        "# src/swisseph/capi/constants.c. Edit that table.\n"
+        "\n"
+        f"{string_literal(inspect.getdoc(constants))}\n"
+        "\n"
+        "from typing import Final"
+    )
+    stub = "\n\n".join((header, *entries)) + "\n"
+    ast.parse(stub, filename=str(CONSTANTS_STUB))
     return stub.encode("utf-8")
 
 
@@ -190,18 +313,32 @@ def main():
     sys.dont_write_bytecode = True
     try:
         capi = importlib.import_module("swisseph.capi")
+        constants = importlib.import_module("swisseph.constants")
         origin = Path(capi.__file__).resolve()
         if (
             origin.parent != build_dir / "swisseph"
             or not origin.name.endswith(tuple(EXTENSION_SUFFIXES))
         ):
             raise ValueError(f"swisseph.capi was not loaded from {build_dir}")
-        stub = generate(capi)
+        if Path(constants.__file__).resolve() != build_dir / "swisseph/constants.py":
+            raise ValueError(f"swisseph.constants was not loaded from {build_dir}")
+        inventory = constant_inventory(capi)
+        stubs = {
+            CAPI_STUB: generate(capi, inventory),
+            CONSTANTS_STUB: generate_constants(capi, constants, inventory),
+        }
         if args.check:
-            if not STUB.is_file() or STUB.read_bytes() != stub:
-                raise ValueError(f"{STUB} is out of date. Regenerate it without --check.")
+            stale = [
+                str(path) for path, stub in stubs.items()
+                if not path.is_file() or path.read_bytes() != stub
+            ]
+            if stale:
+                raise ValueError(
+                    f"{', '.join(stale)} out of date. Regenerate without --check."
+                )
         else:
-            STUB.write_bytes(stub)
+            for path, stub in stubs.items():
+                path.write_bytes(stub)
     except (ImportError, OSError, SyntaxError, ValueError) as exc:
         parser.exit(1, f"{parser.prog}: {exc}\n")
 

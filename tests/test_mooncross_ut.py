@@ -92,13 +92,20 @@ class MooncrossUtTests(unittest.TestCase):
         script = '''
 import swisseph
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 status, _, message = capi.swe_calc_ut(2451545, capi.SE_MOON, capi.SEFLG_SWIEPH)
-assert status & capi.SEFLG_SWIEPH and not message, (status, message)
+check(status & capi.SEFLG_SWIEPH and not message, (status, message))
 crossing, message = capi.swe_mooncross_ut(90, 2451545, capi.SEFLG_SWIEPH)
-assert crossing >= 2451545 and not message, (crossing, message)
+check(crossing >= 2451545 and not message, (crossing, message))
 status, position, warning = capi.swe_calc_ut(crossing, capi.SE_MOON, capi.SEFLG_SWIEPH)
-assert status & capi.SEFLG_SWIEPH and not warning and abs(position[0] - 90) < 1/3600000
-assert swisseph.mooncross_ut(90, 2451545) == (crossing, message)
-assert legacy.mooncross_ut(90, 2451545) == crossing
+check(status & capi.SEFLG_SWIEPH and not warning and abs(position[0] - 90) < 1/3600000)
+check(swisseph.mooncross_ut(90, 2451545) == (crossing, message))
+check(legacy.mooncross_ut(90, 2451545) == crossing)
 '''
-        subprocess.run([sys.executable, "-c", script], env=env, check=True)
+        subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)

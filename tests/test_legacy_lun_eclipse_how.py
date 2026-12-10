@@ -41,6 +41,13 @@ class LegacyLunEclipseHowTests(unittest.TestCase):
     def test_topocentric_state_before_altitude_error(self):
         script = """
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd = 2451545.0
 site = (8.55, 47.37, 25001.0)
 flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
@@ -54,6 +61,6 @@ else:
     raise AssertionError("expected altitude error")
 after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
 capi.swe_set_topo(*site)
-assert after != before and after == capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
+check(after != before and after == capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1])
 """
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)

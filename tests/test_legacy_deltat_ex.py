@@ -23,7 +23,7 @@ def run_fresh(script, ephemeris_path=None):
         check=True,
         capture_output=True,
         env=environment,
-        text=True,
+        text=True, timeout=60,
     )
     return json.loads(completed.stdout)
 

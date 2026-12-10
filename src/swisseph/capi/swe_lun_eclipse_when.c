@@ -42,7 +42,14 @@ PyDoc_STRVAR(
     "    range.\n"
     "\n"
     "Libswe can update its tidal acceleration and report ephemeris fallback\n"
-    "warnings. The C search assumes a finite, representable starting date."
+    "warnings. The C search assumes a finite, representable starting date.\n"
+    "\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "SWE-020. An ifltype without SE_ECL_TOTAL, SE_ECL_PARTIAL or\n"
+    "SE_ECL_PENUMBRAL that is nonzero after libswe drops centrality and\n"
+    "annular bits, such as SE_ECL_VISIBLE, makes libswe scan to the end of\n"
+    "the ephemeris and return -1 with a date range message.\n"
 );
 
 static PyObject *
@@ -57,6 +64,8 @@ capi_swe_lun_eclipse_when(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "diii:swe_lun_eclipse_when",
                           &tjd_start, &ifl, &ifltype, &backward))
         return NULL;
+    /* SWE-003: The native search casts the derived lunation index to
+     * int. Reserve space for adjustments and search steps. */
     if (capi_check_range(fabs((tjd_start - 2451545.0) / 365.2425 * 12.3685) <=
                          INT_MAX - 1024.0, "starting date is outside the safe lunation range") < 0)
         return NULL;

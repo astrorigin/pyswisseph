@@ -47,6 +47,13 @@ class SetJplFileTests(unittest.TestCase):
 import sys
 import swisseph
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 directory, mode = sys.argv[1:]
 capi.swe_set_ephe_path(directory)
 jd = 2451545.0
@@ -54,19 +61,20 @@ flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
 capi.swe_set_topo(8.55, 47.37, 400)
 before = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
 setters = (capi.swe_set_jpl_file, swisseph.set_jpl_file, legacy.set_jpl_file)
-assert setters[int(mode)]("absent.eph") is None
+check(setters[int(mode)]("absent.eph") is None)
 after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
-assert before == after
+check(before == after)
 code, _, message = capi.swe_calc(jd, capi.SE_MARS, capi.SEFLG_JPLEPH)
-assert code & capi.SEFLG_MOSEPH and not code & capi.SEFLG_JPLEPH, (code, message)
-assert message
+check(code == capi.SEFLG_MOSEPH, (code, message))
+# libswe falls back to SWIEPH then Moshier; the warning names the last step.
+check("using Moshier eph." in message, message)
 '''
             env = os.environ.copy()
             env.pop("SE_EPHE_PATH", None)
             for layer in range(3):
                 with self.subTest(layer=layer):
                     subprocess.run([sys.executable, "-c", script, directory, str(layer)],
-                                   env=env, check=True)
+                                   env=env, check=True, timeout=60)
 
     def test_optional_real_jpl_file(self):
         names = ("de441.eph", "de440.eph", "de431.eph", "de430.eph")
@@ -91,11 +99,12 @@ if not (code >= 0 and code & capi.SEFLG_JPLEPH and not message):
         env.pop("SE_EPHE_PATH", None)
         for candidate in candidates:
             args = [sys.executable, "-c", script, str(candidate.resolve().parent), candidate.name]
-            probe = subprocess.run(args + ["0"], env=env, capture_output=True)
+            probe = subprocess.run(args + ["0"], env=env, capture_output=True,
+                                   timeout=60)
             if probe.returncode == 5:
                 continue
             self.assertEqual(probe.returncode, 0, probe.stderr.decode(errors="replace"))
             for layer in ("1", "2"):
-                subprocess.run(args + [layer], env=env, check=True)
+                subprocess.run(args + [layer], env=env, check=True, timeout=60)
             return
         self.skipTest("no detected JPL file is usable for the test date")

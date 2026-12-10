@@ -23,16 +23,22 @@ class GetTidAccTests(unittest.TestCase):
 import swisseph
 from swisseph import capi, legacy
 
-def check(expected):
-    values = (capi.swe_get_tid_acc(), swisseph.get_tid_acc(), legacy.get_tid_acc())
-    assert all(type(value) is float for value in values), values
-    assert values == (expected, expected, expected), values
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
 
-check(0.0)
+def check_tid_acc(expected):
+    values = (capi.swe_get_tid_acc(), swisseph.get_tid_acc(), legacy.get_tid_acc())
+    check(all(type(value) is float for value in values), values)
+    check(values == (expected, expected, expected), values)
+
+check_tid_acc(0.0)
 delta_t, message = capi.swe_deltat_ex(2451545.0, capi.SEFLG_MOSEPH)
-assert isinstance(delta_t, float) and not message, (delta_t, message)
-check(capi.SE_TIDAL_MOSEPH)
+check(isinstance(delta_t, float) and not message, (delta_t, message))
+check_tid_acc(capi.SE_TIDAL_MOSEPH)
 capi.swe_close()
-check(capi.SE_TIDAL_DEFAULT)
+check_tid_acc(capi.SE_TIDAL_DEFAULT)
 """
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)

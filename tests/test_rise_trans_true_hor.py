@@ -82,6 +82,13 @@ class RiseTransTrueHorTests(unittest.TestCase):
     def test_legacy_topo_before_error(self):
         script = '''
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd, site = 2451545.0, (8.55, 47.37, 25001)
 flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
 capi.swe_set_topo(-70, -30, 0)
@@ -94,9 +101,9 @@ else:
     raise AssertionError("expected altitude error")
 after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
 capi.swe_set_topo(*site)
-assert before != after and after == capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
+check(before != after and after == capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1])
 '''
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
 
     def test_star_in_fresh_process(self):
         path = find_ephemeris_path("sefstars.txt", "sepl_18.se1")
@@ -107,12 +114,19 @@ assert before != after and after == capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
         script = '''
 import swisseph
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 status, _, message = capi.swe_calc(2451545, capi.SE_SUN, capi.SEFLG_SWIEPH)
-assert status & capi.SEFLG_SWIEPH and not message
+check(status & capi.SEFLG_SWIEPH and not message)
 site = (8.55, 47.37, 400)
 raw = capi.swe_rise_trans_true_hor(2451545, 0, "Spica", 4, 1, site, 0, 0, 2)
-assert raw[0] == 0 and raw[1] == "Spica,alVir", raw
-assert swisseph.rise_trans_true_hor(2451545, "Spica", 1, site, horizon=2, flags=4) == (raw[0], raw[2], raw[1], raw[3])
-assert legacy.rise_trans_true_hor(2451545, "Spica", 1, site, horhgt=2, flags=4) == (raw[0], (raw[2],) + (0.0,) * 9)
+check(raw[0] == 0 and raw[1] == "Spica,alVir", raw)
+check(swisseph.rise_trans_true_hor(2451545, "Spica", 1, site, horizon=2, flags=4) == (raw[0], raw[2], raw[1], raw[3]))
+check(legacy.rise_trans_true_hor(2451545, "Spica", 1, site, horhgt=2, flags=4) == (raw[0], (raw[2],) + (0.0,) * 9))
 '''
-        subprocess.run([sys.executable, "-c", script], env=env, check=True)
+        subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)

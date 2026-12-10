@@ -333,6 +333,7 @@ SE_WHITE_MOON: int
 SE_ZEUS: int
 SIMULATE_VICTORVB: int
 TJD_INVALID: float
+_constant_docs: dict[str, str]
 
 def swe_azalt(
     tjd_ut: SupportsFloat | SupportsIndex,

@@ -25,11 +25,18 @@ class HousesArmcTests(unittest.TestCase):
     def test_sunshine_and_saved_declination(self):
         script = """
 import swisseph
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 first = swisseph.houses_armc(120, 47, 23.4, "I", sun_declination=10)
 second = swisseph.houses_armc(120, 47, 23.4, "I", sun_declination=99)
-assert first == second and first[2][9] == 10 and first[0] == 0
+check(first == second and first[2][9] == 10 and first[0] == 0)
 """
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
 
     def test_validation(self):
         for code in ("I", "i"):

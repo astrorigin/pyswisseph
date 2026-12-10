@@ -2,18 +2,39 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import os
+import pickle
 import subprocess
 import sys
 import unittest
 from unittest.mock import patch
+from typing import get_type_hints
 
 from ephemeris_data import find_ephemeris_path
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import OrbitalDistanceResult
 
 
 class OrbitMaxMinTrueDistanceTests(unittest.TestCase):
+    def test_named_result(self):
+        self.assertIs(get_type_hints(swisseph.orbit_max_min_true_distance)["return"],
+                      OrbitalDistanceResult)
+        flags = capi.SEFLG_MOSEPH | capi.SEFLG_HELCTR
+        result = swisseph.orbit_max_min_true_distance(2451545, capi.SE_MARS,
+                                                     flags=flags)
+        raw = capi.swe_orbit_max_min_true_distance(2451545, capi.SE_MARS, flags)
+        self.assertIs(type(result), OrbitalDistanceResult)
+        code, maximum, minimum, current, message = result
+        self.assertEqual((result.return_code, result.maximum, result.minimum,
+                          result.current, result.message), raw)
+        self.assertEqual((code, maximum, minimum, current, message), raw)
+        self.assertEqual(result[1], maximum)
+        self.assertEqual(hash(result), hash(raw))
+        restored = pickle.loads(pickle.dumps(result))
+        self.assertIs(type(restored), OrbitalDistanceResult)
+        self.assertEqual(restored, result)
+
     def test_layers_and_centers(self):
         for body in (capi.SE_MARS, capi.SE_SUN, capi.SE_MOON):
             for center in (0, capi.SEFLG_HELCTR):
@@ -66,8 +87,9 @@ class OrbitMaxMinTrueDistanceTests(unittest.TestCase):
     def test_defaults_and_validation(self):
         with patch.object(capi, "swe_orbit_max_min_true_distance",
                           return_value=(0, 3.0, 1.0, 2.0, "warning")) as call:
-            self.assertEqual(swisseph.orbit_max_min_true_distance(2451545, capi.SE_MARS),
-                             (0, 3.0, 1.0, 2.0, "warning"))
+            result = swisseph.orbit_max_min_true_distance(2451545, capi.SE_MARS)
+            self.assertEqual(result, (0, 3.0, 1.0, 2.0, "warning"))
+            self.assertEqual(result.message, "warning")
             self.assertEqual(call.call_args.args, (2451545.0, capi.SE_MARS, capi.SEFLG_SWIEPH))
         with self.assertRaises(TypeError):
             legacy.orbit_max_min_true_distance(2451545, legacy.MARS)
@@ -91,12 +113,19 @@ class OrbitMaxMinTrueDistanceTests(unittest.TestCase):
         script = '''
 import swisseph
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 status, _, warning = capi.swe_calc(2451545, capi.SE_MARS, capi.SEFLG_SWIEPH)
-assert status & capi.SEFLG_SWIEPH and not warning, (status, warning)
+check(status & capi.SEFLG_SWIEPH and not warning, (status, warning))
 flags = capi.SEFLG_SWIEPH | capi.SEFLG_HELCTR
 raw = capi.swe_orbit_max_min_true_distance(2451545, capi.SE_MARS, flags)
-assert raw[0] == 0 and not raw[4], raw
-assert swisseph.orbit_max_min_true_distance(2451545, capi.SE_MARS, flags=flags) == raw
-assert legacy.orbit_max_min_true_distance(2451545, capi.SE_MARS, flags) == raw[1:4]
+check(raw[0] == 0 and not raw[4], raw)
+check(swisseph.orbit_max_min_true_distance(2451545, capi.SE_MARS, flags=flags) == raw)
+check(legacy.orbit_max_min_true_distance(2451545, capi.SE_MARS, flags) == raw[1:4])
 '''
-        subprocess.run([sys.executable, "-c", script], env=env, check=True)
+        subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)

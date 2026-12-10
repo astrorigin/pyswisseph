@@ -71,6 +71,8 @@ capi_swe_sol_eclipse_when_loc(PyObject *self, PyObject *args)
     if (capi_sequence_to_doubles(position, 3, geopos,
                                  "swe_sol_eclipse_when_loc", "geopos") < 0)
         return NULL;
+    /* SWE-003: The native search casts the derived lunation index to
+     * int. Reserve space for adjustments and search steps. */
     if (capi_check_range(fabs((tjd_start - 2451545.0) / 365.2425 * 12.3685) <=
                          INT_MAX - 1024.0, "starting date is outside the safe lunation range") < 0)
         return NULL;

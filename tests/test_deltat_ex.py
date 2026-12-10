@@ -3,13 +3,16 @@
 
 import json
 import os
+import pickle
 import subprocess
 import sys
+from typing import get_type_hints
 import unittest
 
 from ephemeris_data import find_ephemeris_path
 
 import swisseph
+from swisseph.types import DeltaTResult
 
 
 def run_fresh(script, ephemeris_path=None):
@@ -23,7 +26,7 @@ def run_fresh(script, ephemeris_path=None):
         check=True,
         capture_output=True,
         env=environment,
-        text=True,
+        text=True, timeout=60,
     )
     return json.loads(completed.stdout)
 
@@ -69,26 +72,43 @@ class DeltatExTests(unittest.TestCase):
                 swisseph.constants.SEFLG_MOSEPH,
             )
 
-    def test_return_types(self):
+    def test_named_result_preserves_tuple_behavior(self):
+        flags = swisseph.constants.SEFLG_MOSEPH
         result = swisseph.deltat_ex(
             2452275.5,
-            swisseph.constants.SEFLG_MOSEPH,
+            flags,
         )
+        raw = swisseph.capi.swe_deltat_ex(2452275.5, flags)
 
+        self.assertIs(type(result), DeltaTResult)
         self.assertIsInstance(result, tuple)
-        self.assertIsInstance(result[0], float)
-        self.assertIsInstance(result[1], str)
+        days, message = result
+        self.assertIsInstance(result.duration_days, float)
+        self.assertIsInstance(result.message, str)
+        self.assertEqual(result.duration_days, days)
+        self.assertEqual(result.message, message)
+        self.assertEqual((result[0], result[1]), raw)
+        self.assertEqual(result, raw)
+        self.assertEqual(hash(result), hash(raw))
+        self.assertIs(get_type_hints(swisseph.deltat_ex)["return"], DeltaTResult)
+
+    def test_pickle_round_trip(self):
+        result = DeltaTResult(0.0007442138247935472, "Example diagnostic")
+        restored = pickle.loads(pickle.dumps(result))
+        self.assertIs(type(restored), DeltaTResult)
+        self.assertEqual(restored, result)
 
     def test_swieph_without_initialization_preserves_message(self):
         result = run_fresh(
             "import json, swisseph; "
-            "print(json.dumps(swisseph.deltat_ex("
-            "2452275.5, swisseph.constants.SEFLG_SWIEPH)))"
+            "result = swisseph.deltat_ex("
+            "2452275.5, swisseph.constants.SEFLG_SWIEPH); "
+            "print(json.dumps({'days': result.duration_days, 'message': result.message}))"
         )
 
-        self.assertAlmostEqual(result[0], 0.0007442138247935472, places=16)
+        self.assertAlmostEqual(result["days"], 0.0007442138247935472, places=16)
         self.assertEqual(
-            result[1],
+            result["message"],
             "Please call swe_set_ephe_path() or swe_set_jplfile() "
             "before calling swe_deltat_ex()",
         )

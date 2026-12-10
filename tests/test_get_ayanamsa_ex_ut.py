@@ -25,7 +25,7 @@ for flags in (capi.SEFLG_MOSEPH, capi.SEFLG_MOSEPH | capi.SEFLG_NONUT):
 print(json.dumps([message, values]))
 '''
         completed = subprocess.run([sys.executable, "-c", script], check=True,
-                                   capture_output=True, text=True)
+                                   capture_output=True, text=True, timeout=60)
         message, values = json.loads(completed.stdout)
         self.assertEqual(message, "")
         for ut, tt in values:

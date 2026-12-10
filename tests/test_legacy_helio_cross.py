@@ -49,9 +49,17 @@ class LegacyHelioCrossTests(unittest.TestCase):
             env["SE_EPHE_PATH"] = directory
             script = """
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 code, crossing, message = capi.swe_helio_cross(
     legacy.MARS, 90, 2451545, legacy.FLG_SWIEPH, 1)
-assert code == 0 and "Moshier" in message, (code, message)
-assert legacy.helio_cross(legacy.MARS, 90, 2451545) == crossing
+check(code == 0 and "Moshier" in message, (code, message))
+check(legacy.helio_cross(legacy.MARS, 90, 2451545) == crossing)
 """
-            subprocess.run([sys.executable, "-c", script], env=env, check=True)
+            subprocess.run([sys.executable, "-c", script], env=env, check=True,
+                           timeout=60)

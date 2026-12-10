@@ -34,7 +34,12 @@ PyDoc_STRVAR(
     "\n"
     "Libswe uses the Gregorian calendar for all dates and makes at most one\n"
     "day adjustment. It does not look up time zones or daylight saving rules,\n"
-    "validate the date or check whether a leap second actually occurred."
+    "validate the date or check whether a leap second actually occurred.\n"
+    "\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "SWE-006. Rounding can move an exact minute to the preceding minute\n"
+    "with seconds just below 60. This can happen even with a zero offset.\n"
 );
 
 static PyObject *

@@ -2,18 +2,57 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import os
+import pickle
 import subprocess
 import sys
 import tempfile
 import unittest
+from typing import get_type_hints
+from unittest.mock import patch
 
 from ephemeris_data import find_ephemeris_path
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import GlobalOccultationResult
 
 
 class LunOccultWhenGlobTests(unittest.TestCase):
+    def test_named_result(self):
+        fn = swisseph.lun_occult_when_glob
+        self.assertIs(get_type_hints(fn)["return"], GlobalOccultationResult)
+        for backwards in (False, True):
+            with self.subTest(backwards=backwards):
+                result = fn(2460400, capi.SE_SUN, flags=capi.SEFLG_MOSEPH,
+                            backwards=backwards)
+                code, star, times, message = capi.swe_lun_occult_when_glob(
+                    2460400, capi.SE_SUN, "", capi.SEFLG_MOSEPH, 0, int(backwards))
+                expected = (code, times[:8], None, message)
+                self.assertIs(type(result), GlobalOccultationResult)
+                self.assertEqual((result.return_flags, result.julian_days, result.star_name,
+                                  result.message), expected)
+                self.assertEqual(tuple(result), expected)
+                self.assertEqual(len(result.julian_days), 8)
+                self.assertEqual(times[8:], (0.0, 0.0))
+                self.assertEqual(hash(result), hash(expected))
+                restored = pickle.loads(pickle.dumps(result))
+                self.assertIs(type(restored), GlobalOccultationResult)
+                self.assertEqual(restored, result)
+        result = fn(2451545, capi.SE_MARS, flags=capi.SEFLG_MOSEPH, one_try=True)
+        self.assertEqual(result.return_flags, 0)
+        self.assertGreater(result.julian_days[0], 2451545)
+        with patch.object(capi, "swe_lun_occult_when_glob",
+                          return_value=(0, "Star,abc", (1.0,) * 10, "warning")):
+            result = fn(2451545, "Star", one_try=True)
+            self.assertEqual((result.star_name, result.message), ("Star,abc", "warning"))
+        with patch.object(capi, "swe_lun_occult_when_glob",
+                          return_value=(-1, "Star,abc", (2.0,) * 10, "failure")):
+            with self.assertRaises(swisseph.SwissEphemerisError) as caught:
+                fn(2451545, "Star", one_try=True)
+            self.assertEqual((caught.exception.return_code, caught.exception.xx,
+                              caught.exception.star, caught.exception.serr),
+                             (-1, (2.0,) * 10, "Star,abc", "failure"))
+
     def test_solar_eclipse_directions_and_legacy(self):
         for backwards in (False, True):
             with self.subTest(backwards=backwards):
@@ -29,7 +68,7 @@ class LunOccultWhenGlobTests(unittest.TestCase):
                         tjd_start=2460400, body=capi.SE_SUN,
                         flags=capi.SEFLG_MOSEPH, backwards=backwards,
                     ),
-                    (code, times, None, message),
+                    (code, times[:8], None, message),
                 )
                 self.assertEqual(
                     legacy.lun_occult_when_glob(
@@ -53,7 +92,7 @@ class LunOccultWhenGlobTests(unittest.TestCase):
         self.assertEqual(
             swisseph.lun_occult_when_glob(2451545, capi.SE_MARS,
                                           flags=capi.SEFLG_MOSEPH, one_try=True),
-            (code, times, None, message),
+            (code, times[:8], None, message),
         )
         self.assertEqual(
             legacy.lun_occult_when_glob(2451545, legacy.MARS, legacy.FLG_MOSEPH,
@@ -99,15 +138,24 @@ class LunOccultWhenGlobTests(unittest.TestCase):
         script = """
 import swisseph
 from swisseph import capi, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 code, _, message = capi.swe_calc(2451545, capi.SE_SUN, capi.SEFLG_SWIEPH)
-assert code & capi.SEFLG_SWIEPH and not message
+check(code & capi.SEFLG_SWIEPH and not message)
 raw = capi.swe_lun_occult_when_glob(2451545, 0, "Spica", capi.SEFLG_MOSEPH, 0, capi.SE_ECL_ONE_TRY)
-assert raw[0] >= 0 and raw[1] == "Spica,alVir", raw
+# SE_ECL_ONE_TRY: no occultation at the next conjunction, so status 0.
+check(raw[0] == 0 and raw[1] == "Spica,alVir", raw)
 result = swisseph.lun_occult_when_glob(2451545, "Spica", flags=capi.SEFLG_MOSEPH, one_try=True)
-assert result == (raw[0], raw[2], raw[1], raw[3]), (raw, result)
-assert legacy.lun_occult_when_glob(2451545, "Spica", legacy.FLG_MOSEPH, 0, capi.SE_ECL_ONE_TRY) == (raw[0], raw[2])
+check(result == (raw[0], raw[2][:8], raw[1], raw[3]), (raw, result))
+check(result.star_name == raw[1] and result.return_flags == raw[0])
+check(legacy.lun_occult_when_glob(2451545, "Spica", legacy.FLG_MOSEPH, 0, capi.SE_ECL_ONE_TRY) == (raw[0], raw[2]))
 """
-        subprocess.run([sys.executable, "-c", script], env=env, check=True)
+        subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)
 
     def test_fallback_in_fresh_process(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -115,7 +163,16 @@ assert legacy.lun_occult_when_glob(2451545, "Spica", legacy.FLG_MOSEPH, 0, capi.
             env["SE_EPHE_PATH"] = directory
             script = """
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 code, name, times, message = capi.swe_lun_occult_when_glob(2460400, capi.SE_SUN, "", capi.SEFLG_SWIEPH, 0, 0)
-assert code > 0 and len(times) == 10, (code, message)
+# The Sun occulted: total solar eclipse of 2024-04-08, libswe 2.10.04.
+check(code == capi.SE_ECL_CENTRAL | capi.SE_ECL_TOTAL and len(times) == 10, (code, message))
 """
-            subprocess.run([sys.executable, "-c", script], env=env, check=True)
+            subprocess.run([sys.executable, "-c", script], env=env, check=True,
+                           timeout=60)

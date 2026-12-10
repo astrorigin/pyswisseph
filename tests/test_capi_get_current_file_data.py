@@ -18,7 +18,7 @@ class CapiGetCurrentFileDataTests(unittest.TestCase):
             [sys.executable, "-c", script],
             capture_output=True,
             env=env,
-            text=True,
+            text=True, timeout=60,
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
 
@@ -39,10 +39,16 @@ class CapiGetCurrentFileDataTests(unittest.TestCase):
         self.run_in_fresh_process("""
 from swisseph import capi
 
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 for ifno in range(-1, 6):
     result = capi.swe_get_current_file_data(ifno)
-    assert result == (None, 0.0, 0.0, 0), (ifno, result)
-    assert tuple(map(type, result)) == (type(None), float, float, int), result
+    check(result == (None, 0.0, 0.0, 0), (ifno, result))
+    check(tuple(map(type, result)) == (type(None), float, float, int), result)
 """)
 
     def test_loaded_moon_file_and_close(self):
@@ -57,23 +63,29 @@ from pathlib import Path
 
 from swisseph import capi
 
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd = 2451545.0
 retcode, _, serr = capi.swe_calc(jd, capi.SE_MOON, capi.SEFLG_SWIEPH)
-assert retcode == capi.SEFLG_SWIEPH, (retcode, serr)
-assert serr == "", serr
+check(retcode == capi.SEFLG_SWIEPH, (retcode, serr))
+check(serr == "", serr)
 
 result = capi.swe_get_current_file_data(1)
-assert isinstance(result, tuple), result
-assert tuple(map(type, result)) == (str, float, float, int), result
+check(isinstance(result, tuple), result)
+check(tuple(map(type, result)) == (str, float, float, int), result)
 path, tfstart, tfend, denum = result
-assert Path(path) == Path(os.environ["SE_EPHE_PATH"]) / "semo_18.se1", path
-assert tfstart < jd < tfend, (tfstart, jd, tfend)
-assert denum > 0, denum
+check(Path(path) == Path(os.environ["SE_EPHE_PATH"]) / "semo_18.se1", path)
+check(tfstart < jd < tfend, (tfstart, jd, tfend))
+check(denum > 0, denum)
 
-assert capi.swe_get_current_file_data(-1) == (None, 0.0, 0.0, 0)
-assert capi.swe_get_current_file_data(5) == (None, 0.0, 0.0, 0)
+check(capi.swe_get_current_file_data(-1) == (None, 0.0, 0.0, 0))
+check(capi.swe_get_current_file_data(5) == (None, 0.0, 0.0, 0))
 capi.swe_close()
-assert capi.swe_get_current_file_data(1) == (None, 0.0, 0.0, 0)
+check(capi.swe_get_current_file_data(1) == (None, 0.0, 0.0, 0))
 """, env=env)
 
 

@@ -27,7 +27,7 @@ class HousesExTests(unittest.TestCase):
                 self.assertEqual(
                     swisseph.houses_ex2(2451545, 47.37, 8.55, method),
                     (extended[0], extended[1][1:], extended[2], extended[3][1:],
-                     extended[4], extended[5]),
+                     extended[4][:8], extended[5]),
                 )
                 count = 36 if method == "G" else 12
                 self.assertEqual(
@@ -41,7 +41,7 @@ class HousesExTests(unittest.TestCase):
                 )
 
     def test_radians_and_sunshine(self):
-        for method in ("P", "G", "I"):
+        for method in ("P", "G", "I", "i"):
             with self.subTest(method=method):
                 degrees = capi.swe_houses_ex2(2451545, 0, 47.37, 8.55, ord(method))
                 radians = capi.swe_houses_ex2(
@@ -55,24 +55,42 @@ class HousesExTests(unittest.TestCase):
                     for d, r in zip(degrees[index][:8], radians[index][:8]):
                         self.assertAlmostEqual(r, math.radians(d))
                 self.assertEqual(degrees[2][9], radians[2][9])
-                if method == "I":
+                if method in ("I", "i"):
                     self.assertGreater(abs(radians[2][9]), 1)
+                for flags, raw in ((0, degrees), (capi.SEFLG_RADIANS, radians)):
+                    plain = swisseph.houses_ex(2451545, 47.37, 8.55, method, flags)
+                    extended = swisseph.houses_ex2(2451545, 47.37, 8.55, method, flags)
+                    self.assertEqual(plain, (0, raw[1][1:], raw[2]))
+                    self.assertEqual(extended.ascmc, plain.ascmc)
+                    self.assertEqual(extended.ascmc_speeds, raw[4][:8])
+                    self.assertEqual(extended.cusp_speeds, raw[3][1:])
+                    self.assertEqual(extended.ascmc.sunshine_solar_declination,
+                                     degrees[2][9])
 
     def test_sidereal_fresh_process(self):
         script = """
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 jd, lat, lon = 2451545.0, 47.37, 8.55
 tropical = capi.swe_houses_ex(jd, 0, lat, lon, ord("P"))
 sidereal = capi.swe_houses_ex(jd, capi.SEFLG_SIDEREAL, lat, lon, ord("P"))
 extended = capi.swe_houses_ex2(jd, capi.SEFLG_SIDEREAL, lat, lon, ord("P"))
-assert tropical[0] == sidereal[0] == extended[0] == 0
-assert tropical[1] != sidereal[1]
-assert sidereal == extended[:3]
+check(tropical[0] == sidereal[0] == extended[0] == 0)
+check(tropical[1] != sidereal[1])
+check(sidereal == extended[:3])
 """
-        subprocess.run([sys.executable, "-c", script], check=True)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
 
     def test_polar_fallback_and_legacy_errors(self):
-        for method in ("P", "G", "g"):
+        porphyry = swisseph.houses_ex2(2451545, 80, 8.55, "O")
+        self.assertEqual(porphyry.return_code, 0)
+        for method in ("P", "K", "G", "g"):
             with self.subTest(method=method):
                 raw = capi.swe_houses_ex(2451545, 0, 80, 8.55, ord(method))
                 extended = capi.swe_houses_ex2(2451545, 0, 80, 8.55, ord(method))
@@ -81,7 +99,16 @@ assert sidereal == extended[:3]
                 self.assertTrue(any(raw[1][1:13]))
                 self.assertTrue(extended[-1])
                 self.assertEqual(swisseph.houses_ex(2451545, 80, 8.55, method)[0], -1)
-                self.assertEqual(swisseph.houses_ex2(2451545, 80, 8.55, method)[0], -1)
+                result = swisseph.houses_ex2(2451545, 80, 8.55, method)
+                self.assertEqual(result.return_code, -1)
+                self.assertEqual(result.message, extended[-1])
+                self.assertEqual(result.cusps[:12], porphyry.cusps)
+                self.assertEqual(result.cusp_speeds[:12], porphyry.cusp_speeds)
+                self.assertEqual(result.ascmc, porphyry.ascmc)
+                self.assertEqual(result.ascmc_speeds, porphyry.ascmc_speeds)
+                if method.upper() == "G":
+                    self.assertEqual(result.cusps[12:], (0.,) * 24)
+                    self.assertEqual(result.cusp_speeds[12:], (0.,) * 24)
                 with self.assertRaises(legacy.Error):
                     legacy.houses_ex(2451545, 80, 8.55, method.encode())
                 with self.assertRaises(legacy.Error):

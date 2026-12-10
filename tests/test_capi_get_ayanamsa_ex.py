@@ -24,7 +24,7 @@ print(json.dumps([
 """
         completed = subprocess.run(
             [sys.executable, "-c", script], check=True,
-            capture_output=True, text=True,
+            capture_output=True, text=True, timeout=60,
         )
         old, with_nutation, without = json.loads(completed.stdout)
         self.assertIsInstance(with_nutation[0], int)

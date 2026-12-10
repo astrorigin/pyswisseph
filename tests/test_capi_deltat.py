@@ -26,7 +26,7 @@ class CapiDeltatTests(unittest.TestCase):
             check=True,
             capture_output=True,
             env=os.environ.copy(),
-            text=True,
+            text=True, timeout=60,
         )
         delta_t = json.loads(completed.stdout)
 
@@ -83,7 +83,7 @@ print(json.dumps({
             check=True,
             capture_output=True,
             env=environment,
-            text=True,
+            text=True, timeout=60,
         )
         result = json.loads(completed.stdout)
 

@@ -1,9 +1,12 @@
 # Copyright (c) 2007-2026 Stanislas Marquis <stan@astrorigin.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import pickle
+from typing import get_type_hints
 import unittest
 
 import swisseph
+from swisseph.types import DateConversionResult
 
 
 class DateConversionTests(unittest.TestCase):
@@ -76,9 +79,33 @@ class DateConversionTests(unittest.TestCase):
     def test_return_types(self):
         result = swisseph.date_conversion(2002, 1, 1)
 
+        self.assertIs(type(result), DateConversionResult)
         self.assertIsInstance(result, tuple)
         self.assertIsInstance(result[0], bool)
         self.assertIsInstance(result[1], float)
+        self.assertIs(get_type_hints(swisseph.date_conversion)["return"],
+                      DateConversionResult)
+
+    def test_named_result_in_both_calendars(self):
+        for calendar in (swisseph.constants.SE_GREG_CAL,
+                         swisseph.constants.SE_JUL_CAL):
+            for month, valid in ((1, True), (13, False)):
+                with self.subTest(calendar=calendar, month=month):
+                    result = swisseph.date_conversion(
+                        2002, month, 1, hour=0.0, cal=calendar
+                    )
+                    expected = (valid, swisseph.julday(
+                        2002, month, 1, hour=0.0, cal=calendar
+                    ))
+                    is_valid, julian_day = result
+                    self.assertEqual((is_valid, julian_day), expected)
+                    self.assertEqual((result.is_valid, result.julian_day), expected)
+                    self.assertEqual((result[0], result[1]), expected)
+                    self.assertEqual(result, expected)
+                    self.assertEqual(hash(result), hash(expected))
+                    restored = pickle.loads(pickle.dumps(result))
+                    self.assertIs(type(restored), DateConversionResult)
+                    self.assertEqual(restored, result)
 
 
 if __name__ == "__main__":

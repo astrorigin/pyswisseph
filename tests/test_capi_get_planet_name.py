@@ -37,9 +37,17 @@ class CapiGetPlanetNameTests(unittest.TestCase):
             env["SE_EPHE_PATH"] = directory
             script = """
 from swisseph import capi
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 capi.swe_calc(2451545.0, capi.SE_SUN, capi.SEFLG_SWIEPH)
-assert capi.swe_get_planet_name(-123) == "-123"
-assert capi.swe_get_planet_name(capi.SE_AST_OFFSET + 54321) == "Example asteroid"
-assert "not found" in capi.swe_get_planet_name(capi.SE_AST_OFFSET + 54322)
+check(capi.swe_get_planet_name(-123) == "-123")
+check(capi.swe_get_planet_name(capi.SE_AST_OFFSET + 54321) == "Example asteroid")
+check("not found" in capi.swe_get_planet_name(capi.SE_AST_OFFSET + 54322))
 """
-            subprocess.run([sys.executable, "-c", script], env=env, check=True)
+            subprocess.run([sys.executable, "-c", script], env=env, check=True,
+                           timeout=60)

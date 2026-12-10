@@ -54,10 +54,36 @@ PyDoc_STRVAR(
     ":Raises TypeError: If an argument has an incompatible type or geopos\n"
     "    has fewer than three numeric items.\n"
     ":Raises ValueError: If starname contains NUL or exceeds its byte limit.\n"
+    "    Also raised for SE_ECL_NUT as a rise or set body without\n"
+    "    SE_BIT_DISC_CENTER (SWE-019).\n"
     ":Raises OverflowError: If an integer exceeds its C type range.\n"
     "\n"
-    "Libswe may set its topocentric observer to geopos and leave it changed;\n"
-    "SE_BIT_GEOCTR_NO_ECL_LAT selects a geocentric path."
+    "Except with SE_BIT_GEOCTR_NO_ECL_LAT, libswe sets its topocentric\n"
+    "observer to geopos and leaves it changed (SWE-009).\n"
+    "\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "SWE-019. Rise or set of SE_ECL_NUT without SE_BIT_DISC_CENTER reads the\n"
+    "planetary diameter table before its start. CAPI rejects it. Transits,\n"
+    "star names and SE_BIT_DISC_CENTER keep libswe behavior.\n"
+    "SWE-008. Automatic horizon dip (-100) can be undefined below sea level\n"
+    "even within the accepted altitude range. Supply an explicit horizon\n"
+    "altitude to avoid this formula.\n"
+    "\n"
+    "SWE-022. With ipl ``SE_SUN``, twilight bits also apply to a star: libswe\n"
+    "computes the star for the solar twilight horizon. Libswe ignores ipl\n"
+    "for stars otherwise; pass another ipl, such as ``SE_ECL_NUT``, for the\n"
+    "star's own event. CAPI keeps the native behavior.\n"
+    "\n"
+    "SWE-023. With SE_CALC_MTRANSIT or SE_CALC_ITRANSIT, the rise and set\n"
+    "options have no effect, except that SE_BIT_GEOCTR_NO_ECL_LAT makes libswe\n"
+    "skip setting the observer to geopos. The transit then uses the meridian\n"
+    "of geopos but the topocentric position for the observer set by an\n"
+    "earlier call, a mixture of two sites, or fails if no observer is set.\n"
+    "\n"
+    "SWE-024. With several event bits, the event computed depends on the\n"
+    "search method libswe selects (function, body, latitude). CAPI keeps the\n"
+    "native behavior in both cases; the Python API rejects these masks.\n"
 );
 
 static PyObject *
@@ -101,6 +127,9 @@ capi_swe_rise_trans_true_hor(PyObject *self, PyObject *args)
                                  "swe_rise_trans_true_hor", "geopos") < 0)
         return NULL;
 
+    /* SWE-019: pla_diam[ipl] is read unless the disc center is used. */
+    if (capi_check_rise_body(ipl, rsmi, starname) < 0)
+        return NULL;
     code = swe_rise_trans_true_hor(t_ut, (int32) ipl, starname, (int32) iflag,
                                (int32) rsmi, geopos, atpress, attemp, horhgt,
                                &tret, serr);

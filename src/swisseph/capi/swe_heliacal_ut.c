@@ -96,6 +96,8 @@ capi_swe_heliacal_ut(PyObject *self, PyObject *args)
                           &tjd_start, &geo_obj, &atm_obj, &obs_obj, &name_obj,
                           &event_type, &helflag))
         return NULL;
+    /* SWE-001: The visibility search derives a conjunction table index
+     * from the event; bounding the body alone cannot guard that index. */
     if (capi_check_range(event_type >= SE_HELIACAL_RISING &&
                          event_type <= SE_ACRONYCHAL_SETTING,
                          "event_type must be between 1 and 6") < 0)
@@ -121,6 +123,9 @@ capi_swe_heliacal_ut(PyObject *self, PyObject *args)
             strchr(" -,", name[prefix_length]) != NULL) &&
            name[prefix_length] != '\0')
         prefix_length++;
+    /* SWE-001: find_conjunct_sun also indexes by body. Numbered asteroids
+     * exceed its planet table on this visibility-limit branch; arcus
+     * visionis takes a different path. */
     int asteroid = capi_heliacal_asteroid_prefix(name, prefix_length);
     if (asteroid < 0 ||
         capi_check_range(!asteroid || event_type > SE_HELIACAL_SETTING ||

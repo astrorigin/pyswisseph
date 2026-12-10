@@ -1,15 +1,40 @@
 # Copyright (c) 2007-2026 Stanislas Marquis <stan@astrorigin.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import pickle
 import subprocess
 import sys
 import unittest
+from typing import get_type_hints
 
 import swisseph
 from swisseph import capi, legacy
+from swisseph.types import SplitDegreesResult
 
 
 class SplitDegTests(unittest.TestCase):
+    def test_named_result(self):
+        self.assertIs(get_type_hints(swisseph.split_deg)["return"], SplitDegreesResult)
+        flags_list = (0, capi.SE_SPLIT_DEG_ROUND_SEC, capi.SE_SPLIT_DEG_ROUND_MIN,
+                      capi.SE_SPLIT_DEG_ROUND_DEG, capi.SE_SPLIT_DEG_ZODIACAL,
+                      capi.SE_SPLIT_DEG_NAKSHATRA,
+                      capi.SE_SPLIT_DEG_ZODIACAL | capi.SE_SPLIT_DEG_ROUND_SEC)
+        for value in (123.123, -123.123, 29.999999, 359.999999):
+            for flags in flags_list:
+                with self.subTest(value=value, flags=flags):
+                    result = swisseph.split_deg(value, flags=flags)
+                    raw = capi.swe_split_deg(value, flags)
+                    self.assertIs(type(result), SplitDegreesResult)
+                    degrees, minutes, seconds, fraction, marker = result
+                    self.assertEqual((result.degrees, result.minutes, result.seconds,
+                                      result.second_fraction, result.sign_or_sector), raw)
+                    self.assertEqual((degrees, minutes, seconds, fraction, marker), raw)
+                    self.assertEqual(result[4], marker)
+                    self.assertEqual(hash(result), hash(raw))
+                    restored = pickle.loads(pickle.dumps(result))
+                    self.assertIs(type(restored), SplitDegreesResult)
+                    self.assertEqual(restored, result)
+
     def test_rounding_and_layers(self):
         cases = (
             (0, (123, 7, 22, 0.8, 1)),
@@ -85,14 +110,21 @@ class SplitDegTests(unittest.TestCase):
     def test_sheoran_in_fresh_process(self):
         script = '''
 from swisseph import capi, split_deg, legacy
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
 flag = capi.SE_SPLIT_DEG_NAKSHATRA
 capi.swe_set_sid_mode(capi.SE_SIDM_FAGAN_BRADLEY, 0, 0)
 before = split_deg(0, flags=flag)
 capi.swe_set_sid_mode(capi.SE_SIDM_TRUE_SHEORAN, 0, 0)
 after = split_deg(0, flags=flag)
-assert before[:3] == (0, 0, 0), before
-assert after[:2] == (3, 19) or after[:2] == (3, 20), after
-assert after != before and after == capi.swe_split_deg(0, flag)
-assert after == legacy.split_deg(0, flag)
+check(before[:3] == (0, 0, 0), before)
+check(after[:2] == (3, 19) or after[:2] == (3, 20), after)
+check(after != before and after == capi.swe_split_deg(0, flag))
+check(after == legacy.split_deg(0, flag))
 '''
-        subprocess.run([sys.executable, '-c', script], check=True)
+        subprocess.run([sys.executable, '-c', script], check=True, timeout=60)

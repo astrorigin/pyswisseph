@@ -33,14 +33,22 @@ class GetDenumTests(unittest.TestCase):
             script = '''
 import swisseph
 from swisseph import capi
-assert capi.swe_get_denum() == capi.SE_DE_NUMBER == swisseph.get_denum()
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
+check(capi.swe_get_denum() == capi.SE_DE_NUMBER == swisseph.get_denum())
 code, _, message = capi.swe_calc_ut(2451545, capi.SE_MARS, capi.SEFLG_SWIEPH)
-assert code & capi.SEFLG_MOSEPH and not code & capi.SEFLG_SWIEPH and message, (code, message)
-assert capi.swe_get_denum() == capi.SE_DE_NUMBER
+check(code == capi.SEFLG_MOSEPH and "using Moshier eph." in message, (code, message))
+check(capi.swe_get_denum() == capi.SE_DE_NUMBER)
 capi.swe_close()
-assert capi.swe_get_denum() == capi.SE_DE_NUMBER
+check(capi.swe_get_denum() == capi.SE_DE_NUMBER)
 '''
-            subprocess.run([sys.executable, '-c', script], env=env, check=True)
+            subprocess.run([sys.executable, '-c', script], env=env, check=True,
+                           timeout=60)
 
     def test_planetary_file_in_fresh_process(self):
         data = find_ephemeris_path("sepl_18.se1")
@@ -50,14 +58,21 @@ assert capi.swe_get_denum() == capi.SE_DE_NUMBER
         env['SE_EPHE_PATH'] = str(data)
         script = '''
 from swisseph import capi, get_denum
-assert capi.swe_get_denum() == capi.SE_DE_NUMBER
+
+# Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
+# inherited from the environment, and the test would prove nothing.
+def check(condition, *info):
+    if not condition:
+        raise AssertionError(info)
+
+check(capi.swe_get_denum() == capi.SE_DE_NUMBER)
 capi.swe_set_ephe_path(None)
 code, _, message = capi.swe_calc_ut(2451545, capi.SE_MARS, capi.SEFLG_SWIEPH)
-assert code & capi.SEFLG_SWIEPH and not message, (code, message)
+check(code & capi.SEFLG_SWIEPH and not message, (code, message))
 path, start, end, denum = capi.swe_get_current_file_data(0)
-assert path and start <= 2451545 <= end and denum > 0, (path, start, end, denum)
-assert capi.swe_get_denum() == get_denum() == denum
+check(path and start <= 2451545 <= end and denum > 0, (path, start, end, denum))
+check(capi.swe_get_denum() == get_denum() == denum)
 capi.swe_close()
-assert capi.swe_get_denum() == capi.SE_DE_NUMBER
+check(capi.swe_get_denum() == capi.SE_DE_NUMBER)
 '''
-        subprocess.run([sys.executable, '-c', script], env=env, check=True)
+        subprocess.run([sys.executable, '-c', script], env=env, check=True, timeout=60)

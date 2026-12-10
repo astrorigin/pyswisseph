@@ -56,9 +56,7 @@ PyDoc_STRVAR(
     "    For ``ipl == SE_ECL_NUT``, ``xx[0]`` is the true obliquity of the\n"
     "    ecliptic, ``xx[1]`` the mean obliquity, ``xx[2]`` nutation in\n"
     "    longitude, ``xx[3]`` nutation in obliquity, and the final two values\n"
-    "    are zero. The angles follow ``SEFLG_RADIANS``. With\n"
-    "    ``SEFLG_XYZ`` or ``SEFLG_EQUATORIAL``, current libswe instead\n"
-    "    returns six zeros.\n"
+    "    are zero. The angles follow ``SEFLG_RADIANS``.\n"
     "\n"
     "    After a fatal error, libswe returns ``-1``, sets all six values in\n"
     "    ``xx`` to zero, and describes the error in ``serr``. The CAPI\n"
@@ -67,6 +65,18 @@ PyDoc_STRVAR(
     ":Rtype: tuple[int, tuple[float, float, float, float, float, float], str]\n\n"
     "Non-finite dates or dates outside the safe ephemeris calendar range\n"
     "raise ValueError before reaching libswe.\n"
+    ":Raises ValueError: If the flags select unsafe three-point speed\n"
+    "    calculation for SE_ECL_NUT.\n"
+    "\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "For SE_ECL_NUT, SEFLG_XYZ or SEFLG_EQUATORIAL can return zero or stale\n"
+    "coordinates with a successful status. CAPI rejects three-point speed\n"
+    "calculations for this body before libswe reads uninitialized values. With\n"
+    "both speed flags, SEFLG_SPEED takes precedence over SEFLG_SPEED3. SPEED\n"
+    "with TOPOCTR still selects the three-point path unless aberration is\n"
+    "disabled. On this TT path, only an explicit SEFLG_NOABERR prevents the\n"
+    "topocentric trigger. See SWE-010 in BUGS.txt.\n"
 );
 
 static PyObject *
@@ -90,6 +100,9 @@ capi_swe_calc(PyObject *self, PyObject *args)
     if (capi_check_ephemeris_jd(tjd_et) < 0)
         return NULL;
 
+    /* SWE-010: The direct TT call checks speed before normalizing flags. */
+    if (ipl == SE_ECL_NUT && capi_check_ecl_nut_speed(iflag, 0) < 0)
+        return NULL;
     return_code = swe_calc(
         tjd_et,
         ipl,
