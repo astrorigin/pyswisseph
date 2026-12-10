@@ -88,12 +88,23 @@ def provides_imported_package():
     return init.is_file() and init.resolve() == Path(swisseph.__file__).resolve()
 
 
-def package_files(directory):
-    """Return the names of the Python and typing files in a directory."""
+def installed_files(directory):
+    """Return the files below a directory as POSIX paths relative to it,
+    leaving out bytecode caches."""
     return {
-        path.name for path in directory.iterdir()
-        if path.is_file()
-        and (path.suffix in (".py", ".pyi") or path.name == "py.typed")
+        path.relative_to(directory).as_posix()
+        for path in directory.rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts
+    }
+
+
+def package_files(directory):
+    """Return the Python and typing files below a directory, subpackages
+    included, as POSIX paths relative to it."""
+    return {
+        name for name in installed_files(directory)
+        if name.endswith((".py", ".pyi"))
+        or name.rpartition("/")[2] == "py.typed"
     }
 
 
@@ -116,9 +127,7 @@ class PackageContentsTests(unittest.TestCase):
             extension.name[len("capi"):]
             in importlib.machinery.EXTENSION_SUFFIXES, extension.name)
         expected = package_files(SOURCE_PACKAGE) | {extension.name}
-        found = {path.name for path in self.package.iterdir()
-                 if path.name != "__pycache__"}
-        self.assertEqual(found, expected)
+        self.assertEqual(installed_files(self.package), expected)
 
 
 class VersionTests(unittest.TestCase):

@@ -20,6 +20,13 @@ The suite can also be run directly against the build:
 With a multi-configuration generator, build with --config Release and run
 CTest with -C Release. For direct runs, use PYTHONPATH=build/Release.
 
+The build directory keeps copies of Python modules that no longer exist
+in the source tree, for example swisseph/legacy.py after it became the
+swisseph/legacy/ package; reconfiguring or the clean target does not
+remove them, and test_distribution.py then fails on the extra file. After
+an update that removes, renames or moves a Python module, delete the
+build directory and build again.
+
 To enable upstream characterization and see observations from passing cases:
 
     cmake -S . -B build -DSWISSEPH_TEST_UPSTREAM=ON

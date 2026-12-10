@@ -42,6 +42,8 @@ Added
   and positional arrays accept any iterable of them. swisseph.types
   exports the FloatLike and PositionCoordinates aliases for reuse.
 - Added a migration guide and Python API reference to the Sphinx manual.
+- Added swisseph.legacy, a compatibility interface that keeps the names,
+  calling conventions and return shapes of the v2.10.03.2 API.
 
 Changed
 ~~~~~~~
@@ -93,11 +95,6 @@ Security and safety
 - Guarded unsafe three-point SE_ECL_NUT calculations and heliocentric
   crossings with incompatible bodies or topocentric flags. See BUGS.txt
   SWE-010 and SWE-011.
-
-Deprecated
-~~~~~~~~~~
-- Added swisseph.legacy as a deprecated compatibility interface for the
-  original pyswisseph API.
 
 Breaking changes
 ~~~~~~~~~~~~~~~~

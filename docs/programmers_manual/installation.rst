@@ -98,6 +98,14 @@ Set ``PYTHONPATH`` to ``build/Release`` for that configuration. Use the same
 directory when building this manual or passing ``--build-dir`` to the stub
 generator.
 
+The build copies the Python modules into the build directory but never
+deletes a copy. After an update that removes, renames or moves a Python
+module, such as ``swisseph/legacy.py``, which became the
+``swisseph/legacy/`` package, an existing build directory keeps the
+obsolete file: reconfiguring or building the ``clean`` target does not
+remove it. Delete the build directory and build again. Otherwise
+``test_distribution.py`` reports the extra file.
+
 Running the tests
 =================
 

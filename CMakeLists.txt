@@ -62,7 +62,12 @@ set(swisseph_package_dir "${swisseph_pythonpath}/swisseph")
 foreach(package_file IN ITEMS
     __init__.py _angles.py _crossings.py _eclipses.py _errors.py _heliacal.py
     _horizon.py _houses.py _positions.py _settings.py _time.py _validation.py
-    capi.pyi constants.py constants.pyi legacy.py py.typed types.py)
+    capi.pyi constants.py constants.pyi py.typed types.py
+    legacy/__init__.py legacy/_angles.py legacy/_constants.py
+    legacy/_crossings.py legacy/_eclipses.py legacy/_errors.py
+    legacy/_heliacal.py legacy/_horizon.py legacy/_houses.py
+    legacy/_positions.py legacy/_sequences.py legacy/_settings.py
+    legacy/_time.py)
     file(GENERATE
         OUTPUT "${swisseph_package_dir}/${package_file}"
         INPUT "${CMAKE_CURRENT_SOURCE_DIR}/src/swisseph/${package_file}"
