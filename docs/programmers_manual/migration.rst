@@ -385,6 +385,10 @@ Delta T model and ephemeris files can change numerical results. Calculation
 results at file boundaries no longer depend on the call history, and
 supported house systems now use closed-form cusp speeds.
 
+On macOS, configure native settings such as sidereal mode in each thread
+that uses them. The bundled library now keeps these settings per thread.
+See :ref:`native-settings-and-threads`.
+
 Record the libswe version and the data files used when comparing results
 against an older installation. See :func:`swisseph.get_denum` for the DE
 number associated with the Swiss planetary ephemeris and

@@ -120,6 +120,8 @@ the caller specifies centrality. Inspect the returned flags to see which
 type was found. An upstream fix could default the centrality bits only
 when the caller omits them.
 
+.. _native-settings-and-threads:
+
 Native settings and threads
 ---------------------------
 
@@ -128,8 +130,8 @@ mode, tidal acceleration, delta T) and its open files and caches as native
 state. Where that state lives depends on the libswe version and the
 platform:
 
-* With the bundled Swiss Ephemeris 2.10, it is per thread on Linux, and
-  shared by the whole process on macOS and on Windows (MSVC builds).
+* With the bundled Swiss Ephemeris 2.10.04, it is per thread on Linux
+  and macOS, and shared by the whole process on Windows (MSVC builds).
 * Swiss Ephemeris 3 keeps it per thread on all supported platforms.
 
 Builds with MinGW or with libswe's ``TLSOFF`` option are not supported.

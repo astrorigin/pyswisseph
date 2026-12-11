@@ -5,7 +5,9 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from ephemeris_data import find_ephemeris_path
 
@@ -29,6 +31,35 @@ class CapiFixstar2MagTests(unittest.TestCase):
             capi.swe_fixstar2_mag(b"Spica")
         with self.assertRaises(TypeError):
             capi.swe_fixstar2_mag(star="Spica")
+
+    def test_duplicate_traditional_name_uses_first_catalogue_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "sefstars.txt").write_text(
+                "Sampled,cTst,ICRS,3,0,0,30,0,0,0,0,0,1,3.5\n"
+                "Sample,aTst,ICRS,1,0,0,10,0,0,0,0,0,1,1.5\n"
+                "Sample,bTst,ICRS,2,0,0,20,0,0,0,0,0,1,2.5\n",
+                encoding="ascii",
+            )
+            env = {**os.environ, "SE_EPHE_PATH": directory}
+            script = """
+import json
+import os
+from swisseph import capi
+
+capi.swe_set_ephe_path(os.environ["SE_EPHE_PATH"])
+print(json.dumps([capi.swe_fixstar2_mag(name) for name in
+                  ("Sample", "samp%", ",bTst", "Sampled")]))
+"""
+            result = subprocess.run(
+                [sys.executable, "-c", script], env=env, check=True,
+                capture_output=True, text=True, timeout=60,
+            )
+        self.assertEqual(json.loads(result.stdout), [
+            [0, "Sample,aTst", 1.5, ""],
+            [0, "Sample,aTst", 1.5, ""],
+            [0, "Sample,bTst", 2.5, ""],
+            [0, "Sampled,cTst", 3.5, ""],
+        ])
 
     def test_catalogue_and_reload(self):
         path = find_ephemeris_path("sefstars.txt", "sepl_18.se1", "semo_18.se1")

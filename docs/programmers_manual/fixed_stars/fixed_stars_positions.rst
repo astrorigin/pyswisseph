@@ -51,9 +51,10 @@ The function has three modes to search for a star in the file ``sefstars.txt``:
 
 **Behavior of new functions fixstar2() and fixstar2_ut()**
 
-- star contains a traditional name: the first star in the file ``sefstars.txt``
-  is used whose traditional name fits the given name. All names are mapped to
-  lower case before comparison and white spaces are removed.
+- star contains a traditional name: an exact match uses the first record
+  with that name in ``sefstars.txt``. A wildcard match takes the first
+  matching name in sorted order and uses its first record in the file.
+  Names are mapped to lower case and whitespace is removed before comparison.
 
   *Changed behavior:* The search string must match the complete star name. If
   you want to use a partial string, you have to add the wildcard character

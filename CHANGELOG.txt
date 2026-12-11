@@ -65,6 +65,8 @@ Changed
   /usr/local/share/libswe/ephe to the previous /usr/share/swisseph and
   /usr/local/share/swisseph. The SE_EPHE_PATH environment variable keeps
   priority.
+- On macOS, native settings such as sidereal mode now apply only to the
+  calling thread. Set them from each thread that uses them.
 - Updated the manual using the current Swiss Ephemeris documentation.
 
 Fixed

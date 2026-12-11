@@ -61,15 +61,13 @@ check(capi.swe_get_ayanamsa(jd) == fagan, "after swe_close")
 
     def test_settings_thread_model(self):
         # Pins the model documented in python_reference.rst, "Native
-        # settings and threads", for the bundled libswe 2: per thread on
-        # Linux (TLS is __thread), process-wide on macOS (no TLS for
-        # __APPLE__) and on Windows (CMake's MSVC flags define WIN32, which
-        # disables TLS). libswe 3 is per thread on every supported platform:
-        # update the expectation when moving to it. MinGW and TLSOFF builds
-        # are not supported. A fresh process starts at the default mode.
-        if sys.platform.startswith("linux"):
+        # settings and threads", for the bundled libswe: per thread on
+        # Linux and macOS, process-wide on Windows (CMake's MSVC flags
+        # define WIN32, which disables TLS). A fresh process starts at
+        # the default mode.
+        if sys.platform.startswith("linux") or sys.platform == "darwin":
             expected = "private"
-        elif sys.platform in ("darwin", "win32"):
+        elif sys.platform == "win32":
             expected = "shared"
         else:
             self.skipTest(f"thread model not documented for {sys.platform}")
