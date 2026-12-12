@@ -364,8 +364,9 @@ static const struct capi_constant capi_constants[] = {
     CONST_INT(SE_HELFLAG_LONG_SEARCH,
         "Allow a heliacal search to continue over a longer interval."),
     CONST_INT(SE_HELFLAG_NO_DETAILS,
-        "Return the event time without computing detailed visibility\n"
-        "times."),
+        "Skip detailed timing in non-lunar visibility-limit searches.\n"
+        "The first date can change. Lunar searches can still return all\n"
+        "three dates (SWE-015)."),
     CONST_INT(SE_HELFLAG_OPTICAL_PARAMS,
         "Use the observer's optical aid settings when estimating\n"
         "visibility."),
@@ -406,7 +407,8 @@ static const struct capi_constant capi_constants[] = {
         "Body identifier for the mean ascending lunar node."),
     CONST_INT(SE_MERCURY, "Body identifier for Mercury."),
     CONST_INT(SE_MIXEDOPIC_FLAG,
-        "Visibility result indicating mixed daylight and dark adaptation."),
+        "Visibility status mask for proximity to the photopic/scotopic\n"
+        "transition. The bundled libswe leaves this mask unset (SWE-014)."),
     CONST_INT(SE_MODEL_BIAS, "Model settings slot for reference frame bias."),
     CONST_INT(SE_MODEL_DELTAT, "Model settings slot for Delta T."),
     CONST_INT(SE_MODEL_JPLHORA_MODE,

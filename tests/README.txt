@@ -13,7 +13,11 @@ Run the Python test suite through CTest:
 
     ctest --test-dir build --output-on-failure
 
-The suite can also be run directly against the build:
+When libswe/doc is present, CTest also runs manual-sources to check the
+reviewed Markdown sections and their links to Sphinx. See
+tools/libswe_docs.md for the review procedure.
+
+The Python suite can also be run directly against the build:
 
     PYTHONPATH=build python -m unittest discover -s tests -v
 
@@ -60,9 +64,18 @@ The planetary and lunar files and the sefstars.txt catalogue are available
 from https://github.com/aloistr/swisseph/tree/master/ephe. Put the star
 catalogue alongside the data files to enable the fixed-star tests.
 
+The SWE-013 and SWE-015 upstream probes use Swiss planetary and lunar
+data in isolated processes when both files are available together.
+Otherwise they use Moshier if supported. SWE-013 records partial VR
+estimates and signed durations without assuming a physical interpretation.
+SWE-015 compares lunar and Venus searches with and without NO_DETAILS,
+including changes to the primary date.
+
 The SWE-018 upstream probe requires sepl_18.se1 and semo_18.se1 covering
-J2000 in one ephemeris directory. It checks the engine flags, diagnostics
-and active file coverage before comparing the coordinates.
+J2000 in one ephemeris directory. It runs in a child process with
+SE_EPHE_PATH set to the first directory containing both files. It checks
+the engine flags, diagnostics, active file paths and coverage before
+comparing ecliptic and equatorial vectors with and without speed.
 
 The optional JPL integration test searches directories in SE_EPHE_PATH for
 de441.eph, de440.eph, de431.eph or de430.eph. A valid binary JPL ephemeris

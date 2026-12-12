@@ -19,6 +19,13 @@ def calc(tjdet, planet, flags=FLG_SWIEPH | FLG_SPEED):
 
 
 def calc_pctr(tjdet, planet, center, flags=FLG_SWIEPH | FLG_SPEED):
+    """Return (coordinates, return_flags) for planet relative to center at TT.
+
+    A negative native return code raises Error. Unlike swisseph.calc_pctr,
+    this function forwards FLG_XYZ combined with FLG_RADIANS to CAPI and
+    preserves the native values. Omit FLG_RADIANS for Cartesian output to
+    avoid angular scaling of x, y and their rates (SWE-018).
+    """
     return_code, xx, serr = _capi.swe_calc_pctr(
         tjdet,
         planet,
@@ -57,6 +64,11 @@ def fixstar(star, tjdet, flags=FLG_SWIEPH):
 
 
 def fixstar2(star, tjdet, flags=FLG_SWIEPH):
+    """Return (coordinates, name, flags) at TT.
+
+    A native lookup failure raises Error. A star-not-found message can
+    also indicate a catalogue loading failure (SWE-021).
+    """
     _check_legacy_star_name(star)
     return_code, name, xx, serr = _capi.swe_fixstar2(star, tjdet, flags)
     if return_code < 0:
@@ -65,6 +77,11 @@ def fixstar2(star, tjdet, flags=FLG_SWIEPH):
 
 
 def fixstar2_mag(star):
+    """Return (magnitude, name) from the catalogue, including for Spica.
+
+    A native lookup failure raises Error. A star-not-found message can
+    also indicate a catalogue loading failure (SWE-021).
+    """
     _check_legacy_star_name(star)
     return_code, name, magnitude, serr = _capi.swe_fixstar2_mag(star)
     if return_code < 0:
@@ -73,6 +90,11 @@ def fixstar2_mag(star):
 
 
 def fixstar2_ut(star, tjdut, flags=FLG_SWIEPH):
+    """Return (coordinates, name, flags) at UT.
+
+    A native lookup failure raises Error. A star-not-found message can
+    also indicate a catalogue loading failure (SWE-021).
+    """
     _check_legacy_star_name(star)
     return_code, name, xx, serr = _capi.swe_fixstar2_ut(star, tjdut, flags)
     if return_code < 0:

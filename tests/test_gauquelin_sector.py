@@ -74,6 +74,59 @@ class GauquelinSectorTests(unittest.TestCase):
         self.assertEqual((error.sector, error.xx, error.serr),
                          (0.0, (0.0,), "invalid method: 6"))
 
+    def test_altitude_range_is_specific_to_rise_set_methods(self):
+        self.addCleanup(capi.swe_close)
+        capi.swe_set_ephe_path(None)
+        jd, flags = 2460919.5, capi.SEFLG_MOSEPH
+        for method in range(6):
+            heights = (-501, -500, 25000, 25001) if method < 2 else (-500, 25000)
+            for height in heights:
+                for lat in (65, 66):
+                    with self.subTest(method=method, height=height, lat=lat):
+                        site = (10, lat, height)
+                        raw = capi.swe_gauquelin_sector(
+                            jd, capi.SE_SUN, None, flags, method, site, 0, 15)
+                        code, name, sector, message = raw
+                        self.assertEqual((code, name, message), (0, None, ""))
+                        self.assertTrue(1 <= sector < 37)
+                        result = swisseph.gauquelin_sector(
+                            jd, capi.SE_SUN, method, site, flags=flags)
+                        self.assertEqual(result, (0, sector, None, ""))
+
+    def test_invalid_altitude_precedes_native_call_and_preserves_observer(self):
+        self.addCleanup(capi.swe_close)
+        capi.swe_set_ephe_path(None)
+        capi.swe_set_topo(8.55, 47.37, 400)
+        jd = 2460919.5
+        flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
+        before = capi.swe_calc_ut(jd, capi.SE_MOON, flags)
+        self.assertEqual((before[0], before[2]), (flags, ""))
+        self.assertTrue(0 <= before[1][0] < 360)
+        with mock.patch.object(capi, "swe_gauquelin_sector") as native:
+            for method in range(2, 6):
+                for height in (-501, 25001, float("nan"), float("inf"), -float("inf")):
+                    for lat in (65, 66):
+                        with self.subTest(method=method, height=height, lat=lat):
+                            with self.assertRaisesRegex(
+                                ValueError, r"geopos\[2\] must be between -500 and 25000 meters"
+                            ):
+                                swisseph.gauquelin_sector(
+                                    jd, capi.SE_SUN, method, (10, lat, height), flags=flags)
+            native.assert_not_called()
+        self.assertEqual(capi.swe_calc_ut(jd, capi.SE_MOON, flags), before)
+
+    def test_method_index_and_native_error_with_out_of_range_altitude(self):
+        method = mock.MagicMock()
+        method.__index__.return_value = 2
+        with self.assertRaisesRegex(ValueError, r"geopos\[2\]"):
+            swisseph.gauquelin_sector(2451545, "Spica", method, (0, 0, -501))
+        method.__index__.assert_called_once_with()
+        with self.assertRaises(swisseph.SwissEphemerisError) as caught:
+            swisseph.gauquelin_sector(2451545, "Spica", 6, (0, 0, -501))
+        error = caught.exception
+        self.assertEqual((error.return_code, error.star, error.sector, error.xx, error.serr),
+                         (-1, "Spica", 0.0, (0.0,), "invalid method: 6"))
+
     def test_invalid_body(self):
         with self.assertRaises(ValueError):
             swisseph.gauquelin_sector(2451545, "", 0, (0, 0, 0))

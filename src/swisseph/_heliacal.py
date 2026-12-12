@@ -203,8 +203,10 @@ def heliacal_pheno_ut(
         the message contains any diagnostic or an empty string. Details is
         a :class:`swisseph.types.HeliacalPhenomena` with native indices 0
         through 27 of the 50-slot CAPI array. The remaining slots are
-        unwritten. Libswe preserves unavailable and anomalous VR dates
-        and durations (SWE-013).
+        unwritten. A successful call can still return incomplete VR
+        estimates, a date near Julian day zero or a negative duration
+        (SWE-013). Check the dates and duration before treating them
+        as a visibility interval. The wrapper preserves the native values.
         The post-call conditions are
         :class:`swisseph.types.AtmosphericConditions` and
         :class:`swisseph.types.ObserverParameters`.
@@ -309,7 +311,11 @@ def heliacal_ut(
         default is ``SEFLG_SWIEPH``. Options include
         ``SE_HELFLAG_OPTICAL_PARAMS``, ``SE_HELFLAG_NO_DETAILS``,
         ``SE_HELFLAG_VISLIM_DARK``, ``SE_HELFLAG_VISLIM_NOMOON`` and
-        ``SE_HELFLAG_SEARCH_1_PERIOD``.
+        ``SE_HELFLAG_SEARCH_1_PERIOD``. With the default visibility-limit
+        method, ``SE_HELFLAG_NO_DETAILS`` skips the timing refinement for
+        objects other than the Moon. The primary date can change and the
+        optimum and end are zero. The lunar search still computes the
+        detailed window (SWE-015).
     :Return: ``(return_code, julian_days, atmosphere, observer,
         message)``.
         The :class:`swisseph.types.HeliacalVisibilityTimes` tuple retains
@@ -522,9 +528,12 @@ def vis_limit_mag(
         ``SE_HELFLAG_VISLIM_NOMOON`` (Moon at nadir).
     :Return: ``(code, details, objectname_out, atmosphere_out, observer_out,
         message)``. Code -2 means the object is below the horizon.
-        Nonnegative codes describe the vision model. Bit 1 indicates
-        scotopic vision. Libswe documents bit 2 for the transition, but
-        the bundled build never sets it (SWE-014). Details is a
+        Only interpret the vision masks for nonnegative codes. Zero
+        indicates photopic vision and ``SE_SCOTOPIC_FLAG`` (1) indicates
+        scotopic vision. The bundled libswe never sets the documented
+        transition mask ``SE_MIXEDOPIC_FLAG`` (2) on success (SWE-014).
+        Its absence tells you nothing about proximity to the transition.
+        Details is a
         :class:`swisseph.types.VisibilityDetails` tuple of the first eight
         entries of the 10-slot CAPI buffer. The final two slots are unused.
         The name and observing conditions reflect native changes.

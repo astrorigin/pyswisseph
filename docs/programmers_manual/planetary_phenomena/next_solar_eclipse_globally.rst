@@ -2,6 +2,8 @@
 Find the next solar eclipse globally
 ====================================
 
+.. libswe-source: P046 SWE-003 SWE-020
+
 This function requires the time parameter ``tjd_start`` in Universal Time and also
 yields the return values ``times`` in UT. For conversions between ET and UT, use
 the function :func:`swisseph.deltat`.

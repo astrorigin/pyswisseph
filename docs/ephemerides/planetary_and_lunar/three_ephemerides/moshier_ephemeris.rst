@@ -13,7 +13,8 @@ second in 2 time seconds and the Sun 2.5 arc seconds in one minute.
 
 The advantage of the Moshier mode of the Swiss Ephemeris is that it needs no
 disk storage. Its disadvantage, besides the limited precision, is reduced
-speed: it is about 10 times slower than JPL mode and the compressed JPL mode.
+speed: it is about 10 times slower than JPL mode and the compressed JPL mode
+(described above).
 
 The Moshier Ephemeris covers the interval from 3000 BCE to 3000 CE. However,
 Moshier notes that "the adjustment for the inner planets is strictly valid only

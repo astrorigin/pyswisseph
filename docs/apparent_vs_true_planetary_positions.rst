@@ -8,8 +8,8 @@ means that the position where we see the planet is used, not the one where it
 actually is. Because the light's speed is finite, a planet is never seen
 exactly where it is. (see above, 2.1.3 "The details of coordinate
 transformation", light-time and aberration) Astronomers therefore make a
-difference between apparent and true positions. However, this effect is below
-1 arc minute.
+difference between apparent and true positions. This effect is at most about
+1 arc minute (Mercury).
 
 Most astrological ephemerides provide apparent positions. However, this may be
 wrong. The use of apparent positions presupposes that astrological effects can

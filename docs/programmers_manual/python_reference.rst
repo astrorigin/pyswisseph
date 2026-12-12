@@ -115,10 +115,12 @@ rejects a number that would overflow libswe's integer conversion. Upstream,
 the lookup could use a checked conversion and report the out-of-range
 number through its normal error result.
 
-The global occultation routine may broaden its centrality mask even when
-the caller specifies centrality. Inspect the returned flags to see which
-type was found. An upstream fix could default the centrality bits only
-when the caller omits them.
+Libswe 2.10.04 can broaden an explicit centrality filter during a global
+occultation search (SWE-005). Check the ``return_flags`` of
+:func:`swisseph.lun_occult_when_glob` before using the event. For example,
+a total occultation can be central even when the caller requested a
+noncentral total occultation. The Python API warns about this mismatch
+and preserves the native result. CAPI and legacy pass it through silently.
 
 .. _native-settings-and-threads:
 
@@ -210,7 +212,8 @@ slot order. Safe obliquity and nutation calls expose four angles. Some
 combinations described in the function reference retain an unlabeled
 six-tuple because libswe can return stale values or mixed units.
 Consult the flags to interpret the coordinates, and the diagnostic for
-possible fallback, particularly for ``calc_pctr``.
+possible fallback, particularly for ``calc_pctr``. That function rejects
+requests combining ``SEFLG_XYZ`` and ``SEFLG_RADIANS``.
 
 .. autoclass:: swisseph.types.CalendarDateTime
 
@@ -556,6 +559,48 @@ ShadowLocation                    0–1             0–1
 .. autoclass:: swisseph.types.OccultationAttributes
 
 .. autoclass:: swisseph.types.ShadowLocation
+
+.. _occultation-magnitude:
+
+Magnitude and obscuration of occultations and solar eclipses
+------------------------------------------------------------
+
+Check the event flags first. All three interfaces preserve the values
+computed by libswe. For a total occultation of a planet, **both** the
+linear magnitude and the native obscuration can be much greater than 1.
+The fraction of the planet's visible disc covered by the Moon is then
+exactly 1.
+
+For a target with an apparent angular radius :math:`R > 0`, let :math:`r`
+be the Moon's apparent angular radius and :math:`d` the angular separation
+of the centres, all measured in degrees at the observer. The bundled
+libswe 2.10.04 uses the following quantities in ``eclipse_how()``.
+
+* **Linear magnitude** (``diameter_magnitude``, index 0) is
+  :math:`(R + r - d)/(2R)`. It exceeds 1 when :math:`d < r - R`.
+  The solar ``nasa_magnitude`` (index 8) uses this value for a partial
+  eclipse and the diameter ratio :math:`r/R` (index 1) for a total or
+  annular eclipse.
+* **Obscuration** (``obscuration``, index 2) conventionally measures the
+  fraction of the target's area covered. For partial overlap, libswe
+  divides the intersection area of the two discs by :math:`\pi R^2`.
+  For a total or annular phase (:math:`d < |r - R|`), it returns
+  :math:`(r/R)^2`, the ratio of the two full disc areas. This equals
+  the covered fraction in an annular phase and exceeds 1 in totality.
+  The partial phase calculation also uses this ratio as a numerical
+  fallback when :math:`2dr < 10^{-9}`.
+
+For a point source such as a fixed star, libswe uses 1, 0 and 1 at
+indices 0, 1 and 2 respectively. Without overlap, the location functions
+can return zero flags, a negative linear magnitude and 1 at index 2.
+That value alone does not establish an event. With zero flags,
+:func:`swisseph.sol_eclipse_how` clears all three values.
+
+The version 2 manual omits the totality convention. The Swiss Ephemeris 3
+programmer's manual explicitly describes it in sections 8.2 and 8.8
+(see SWE-016 in ``BUGS.txt``). In version 3.00.01, index 1 uses a reduced
+lunar radius while indices 0 and 2 use the full radius. Squaring index 1
+therefore does not reproduce index 2 in totality across versions.
 
 Calculation errors
 ------------------

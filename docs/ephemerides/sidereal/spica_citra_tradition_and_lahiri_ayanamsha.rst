@@ -3,8 +3,8 @@ The Spica/Citra tradition and the Lahiri ayanamsha
 ==================================================
 
 For instructions how to reproduce ayanamsha values given in IAE, IENA,
-Rashtriya Panchang, and the Report of the ICRC, please read Appendix E of this
-documentation. TODO
+Rashtriya Panchang, and the Report of the ICRC, please read
+:doc:`Appendix E </appendix/lahiri_ayanamsha_and_iae>` of this documentation.
 
 Lahiri ayanamsha (according to IAE 1985, our standard Lahiri ayanamsha)
 =======================================================================
@@ -82,7 +82,8 @@ at least, from true ayanamsha values published in yearly editions of the Indian
 Astronomical Ephemeris (IAE).
 
 For a comparison of Lahiri ayanamsa values and sidereal ephemerides with values
-given in Indian Astronomical Ephemeris, see Appendix E. TODO
+given in Indian Astronomical Ephemeris, see
+:doc:`Appendix E </appendix/lahiri_ayanamsha_and_iae>`.
 
 Lahiri (1940) ayanamsha
 =======================

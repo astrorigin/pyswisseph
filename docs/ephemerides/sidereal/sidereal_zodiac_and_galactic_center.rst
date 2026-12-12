@@ -100,7 +100,7 @@ centre at the golden section between 0° Scorpion and 0° Aquarius. The axis
 between 0° Leo and 0° Aquarius is the axis of the astrological ruler system.
 
 This ayanamsha is very close to the ayanamsha of the important Hindu astrologer
-B.V. Raman. (see below) TODO
+B.V. Raman. (see below, :doc:`other_ayanamshas`)
 
 **Sources:**
 

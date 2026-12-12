@@ -2,8 +2,26 @@
 Heliacal risings, settings, etc
 ===============================
 
-The function ``heliacal_ut()`` the Julian day of the next heliacal phenomenon
+.. libswe-source: P061 SWE-001 SWE-015
+
+The function ``heliacal_ut()`` searches for the next heliacal phenomenon
 after a given start date. It works between geographic latitudes 60s – 60n.
+
+.. rubric:: Choosing a date or a visibility window
+
+With the default visibility-limit method, omit ``SE_HELFLAG_NO_DETAILS``
+when you need the start of the visibility window. For objects other than
+the Moon, the flag skips the final timing refinement. The first date is
+then an event estimate and can differ by minutes from the refined start.
+The optimum and end slots remain zero.
+
+The lunar search uses the optimum to determine the window boundaries.
+It can return all three dates even with the flag set. Arcus visionis
+methods return a single date regardless of the flag. Always check the
+search status before interpreting the dates.
+
+The separate :func:`swisseph.heliacal_pheno_ut` calculation provides
+estimates at a given time. The flag does not suppress its VR estimates.
 
 .. autofunction:: swisseph.heliacal_ut
 

@@ -70,6 +70,8 @@ There are two functions that can be used to calculate Gauquelin sectors:
   sectors are numbered in clockwise direction, unlike all other house systems.
 - ``gauquelin_sector()`` - detailed below.
 
+.. libswe-source: P088 SWE-019 SWE-022 SWE-029
+
 .. autofunction:: swisseph.gauquelin_sector
 
 There are six methods of computing the Gauquelin sector position of a planet:

@@ -107,6 +107,14 @@ set_tests_properties(python-tests PROPERTIES
         "PYTHONPATH=${swisseph_pythonpath};SWISSEPH_EPHE_PATH=${swisseph_test_ephe_path}"
 )
 
+# The source distribution excludes libswe/doc.
+if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/libswe/doc")
+    add_test(
+        NAME manual-sources
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/libswe_docs.py" sync
+    )
+endif()
+
 option(SWISSEPH_TEST_UPSTREAM "Run safe upstream bug characterization" OFF)
 if(SWISSEPH_TEST_UPSTREAM)
     add_test(

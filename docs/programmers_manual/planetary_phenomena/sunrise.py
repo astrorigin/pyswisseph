@@ -15,7 +15,7 @@ for label, event in (("Sunrise", c.SE_CALC_RISE), ("Sunset", c.SE_CALC_SET)):
     )
     if message:
         print(message)
-    if code == -2:  # circumpolar: no rising or setting
+    if code == -2:  # No event found in the search window.
         print(f"{label}: no event found")
     else:
         year, month, day, hour = swe.revjul(time)

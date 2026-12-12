@@ -2,6 +2,8 @@
 Obliquity and nutation
 ======================
 
+.. libswe-source: P015 SWE-010
+
 A special body number ``SE_ECL_NUT`` is provided to compute the obliquity of
 the ecliptic and the nutation. Of course nutation is already added internally
 to the planetary coordinates by ``calc()`` but sometimes it will be

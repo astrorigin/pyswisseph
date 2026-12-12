@@ -6,7 +6,7 @@
 import operator as _operator
 
 from .. import capi as _capi
-from ._constants import FLG_SWIEPH, FLG_TOPOCTR, MAX_STNAME
+from ._constants import FLG_SWIEPH, FLG_TOPOCTR, MAX_STNAME, _STAR_BODY_PLACEHOLDER
 from ._errors import Error
 from ._sequences import _sequence_to_legacy_doubles
 
@@ -57,10 +57,20 @@ def lun_eclipse_when_loc(tjdut, geopos, flags=FLG_SWIEPH, backwards=0):
 
 
 def lun_occult_when_glob(tjdut, body, flags=FLG_SWIEPH, ecltype=0, backwards=0):
+    """Return the native event flags and ten times for a global occultation.
+
+    Libswe 2.10.04 can broaden an explicit centrality filter (SWE-005).
+    Legacy passes the result through without warning or retrying.
+    Check the returned flags for ECL_CENTRAL or ECL_NONCENTRAL.
+    Legacy passes ecltype unchanged. In libswe 2.10.04 centrality alone
+    can exhaust the ephemeris. For non-solar targets, annular or hybrid
+    types alone can fail or silently select another type (SWE-020).
+    """
     if type(body) is int:
         planet, star = body, ""
     elif type(body) is str:
-        planet, star = 0, body.partition("\0")[0]
+        star = body.partition("\0")[0]
+        planet = _STAR_BODY_PLACEHOLDER if star else 0
         if len(star.encode("utf-8")) > 2 * MAX_STNAME:
             raise ValueError("starname exceeds 2 * SE_MAX_STNAME UTF-8 bytes")
     else:
@@ -74,6 +84,12 @@ def lun_occult_when_glob(tjdut, body, flags=FLG_SWIEPH, ecltype=0, backwards=0):
 
 
 def lun_occult_when_loc(tjdut, body, geopos, flags=FLG_SWIEPH, backwards=0):
+    """Return local occultation flags, times and all 20 native attributes.
+
+    As in lun_occult_where(), magnitude (index 0) and obscuration (index 2)
+    can both exceed 1. In totality, index 2 gives the apparent area of
+    the lunar disc divided by that of the finite target (SWE-016).
+    """
     value_type = type(tjdut)
     if not (hasattr(value_type, "__float__") or hasattr(value_type, "__index__")):
         raise TypeError("a real number is required")
@@ -86,7 +102,8 @@ def lun_occult_when_loc(tjdut, body, geopos, flags=FLG_SWIEPH, backwards=0):
     if type(body) is int:
         planet, star = body, ""
     elif type(body) is str:
-        planet, star = 0, body.partition("\0")[0]
+        star = body.partition("\0")[0]
+        planet = _STAR_BODY_PLACEHOLDER if star else 0
         if len(star.encode("utf-8")) > 2 * MAX_STNAME:
             raise ValueError("starname exceeds 2 * SE_MAX_STNAME UTF-8 bytes")
     else:
@@ -102,15 +119,15 @@ def lun_occult_when_loc(tjdut, body, geopos, flags=FLG_SWIEPH, backwards=0):
     )
     if code < 0:
         raise Error("swisseph.lun_occult_when_loc: %s" % message)
-    attributes = list(attributes)
-    if attributes[0] > 1:
-        attributes[0] = 1.0
-    if attributes[2] > 1:
-        attributes[2] = 1.0
-    return code, times, tuple(attributes)
+    return code, times, attributes
 
 
 def lun_occult_where(tjdut, body, flags=FLG_SWIEPH):
+    """Return occultation flags, position and all 20 native attributes.
+
+    Check the flags first. With zero flags, obscuration can be 1 even
+    without overlap. For events see lun_occult_when_loc() (SWE-016).
+    """
     value_type = type(tjdut)
     if not (hasattr(value_type, "__float__") or hasattr(value_type, "__index__")):
         raise TypeError("a real number is required")
@@ -121,7 +138,8 @@ def lun_occult_where(tjdut, body, flags=FLG_SWIEPH):
     if type(body) is int:
         planet, star = body, ""
     elif type(body) is str:
-        planet, star = 0, body.partition("\0")[0]
+        star = body.partition("\0")[0]
+        planet = _STAR_BODY_PLACEHOLDER if star else 0
         if len(star.encode("utf-8")) > 2 * MAX_STNAME:
             raise ValueError("starname exceeds 2 * SE_MAX_STNAME UTF-8 bytes")
     else:

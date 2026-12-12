@@ -4,130 +4,176 @@ Pyswisseph changelog
 Unreleased
 ----------
 
-Changes since the stable v2.10.03.2 release.
+Upgrading from v2.10.03.2
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Added
-~~~~~
-- Introduced swisseph.capi, a CPython extension exposing the current libswe
-  C API with native function names, constants, return codes, and diagnostics.
-- Added swisseph.types with named tuple results for the Python-oriented API.
-  Results preserve relevant status, flags, output values, and diagnostics.
-- Added named atmospheric conditions, observer parameters and visibility
-  angles to heliacal and visibility results. These nested values retain
-  their tuple order and contents. Atmospheric and observer named tuples
-  also work as inputs alongside existing sequences.
-- Added HouseAngles and HouseAngleSpeeds to Python house results. Angles
-  retain all ten native slots. Speeds retain the eight meaningful rates.
-- Added named orbital elements, planetary phenomena and refraction details.
-  Their nested tuples preserve the first 17, 6 and 4 native slots,
-  respectively. The Python API omits trailing padding on success, and
-  CAPI and calculation exceptions still expose their full buffers.
-- Added named heliacal search dates, heliacal phenomena and visibility
-  details. The Python tuples retain native indices 0–2, 0–27 and 0–7,
-  respectively. Native statuses, sentinels, diagnostics and meaningful
-  values are preserved.
-- Added named eclipse and occultation dates, attributes and shadow
-  coordinates. Lunar tuples preserve internal reserved slots and native
-  indices. The Python reference records the native index mappings.
-- Added named spherical, equatorial and Cartesian coordinate vectors for
-  planetary, fixed-star and node or apsis results. The six native slots
-  retain their order and values. Obliquity and nutation use a dedicated
-  four-angle result where the native semantics are reliable.
-- Added swisseph.constants with the original Swiss Ephemeris prefixes and
-  descriptions available through describe().
-- Added type stubs and the py.typed marker. swisseph.constants declares
-  each constant with its type and description, for type checkers and IDEs.
-- Annotated the Python API for type checkers. Real arguments accept
-  objects with __float__ or __index__, such as Fraction or NumPy scalars,
-  and positional arrays accept any iterable of them. swisseph.types
-  exports the FloatLike and PositionCoordinates aliases for reuse.
-- Added a migration guide and Python API reference to the Sphinx manual.
-- Added swisseph.legacy, a compatibility interface that keeps the names,
-  calling conventions and return shapes of the v2.10.03.2 API.
+The package still installs as pyswisseph and imports as swisseph.
+Python 3.10 or later is required. The top-level swisseph API has changed.
+For existing scripts, replace "import swisseph as swe" with the legacy
+import shown below. This keeps the old function names, argument
+conventions, constants such as swe.SUN, and return shapes. You can
+still catch swe.Error.
 
-Changed
-~~~~~~~
-- Rebuilt the Python-oriented API on CAPI with reviewed signatures,
-  keyword arguments, defaults, validation, and explicit result contracts.
-- Added SwissEphemerisError for documented fatal native calculation errors.
-  Nonfatal statuses and diagnostic messages remain available to callers.
-- Documented native state changes, fallback behavior, time scales,
-  coordinate conventions, and which native settings are per thread or
-  shared by the process.
-- Replaced the previous setup.py build with CMake, driven by
-  scikit-build-core from pyproject.toml, and the extension with direct use
-  of the CPython C API. The extension links the bundled libswe statically
-  and exports only its initialization function.
-- The default ephemeris path is compiled into libswe and reported by
-  SE_EPHE_PATH. The SWISSEPH_EPHE_PATH CMake option sets it, replacing
-  PYSWE_DEFAULT_EPHE_PATH. On Linux and macOS, the default adds the Debian
-  swe-data directories /usr/share/libswe/ephe and
-  /usr/local/share/libswe/ephe to the previous /usr/share/swisseph and
-  /usr/local/share/swisseph. The SE_EPHE_PATH environment variable keeps
-  priority.
-- On macOS, native settings such as sidereal mode now apply only to the
-  calling thread. Set them from each thread that uses them.
-- Updated the manual using the current Swiss Ephemeris documentation.
+    from swisseph import legacy as swe
 
-Fixed
-~~~~~
-- Rejected SE_ECL_NUT in swe_pheno(), swe_pheno_ut(), rise or set without
-  SE_BIT_DISC_CENTER, and Gauquelin methods 4 and 5 at the CAPI boundary.
-  Libswe read its diameter and magnitude tables before their start. See
-  BUGS.txt SWE-019.
-- Twilight bits no longer change fixed-star rise and set times in the
-  Pythonic and legacy rise_trans() and rise_trans_true_hor(). They passed
-  ipl 0 (the Sun) with a star name, and libswe then used the solar
-  twilight horizon for the star. CAPI keeps the native behavior. See
-  BUGS.txt SWE-022.
-- Corrected the legacy mooncross_node_ut result and error handling.
-- Preserved exact seconds for whole-minute offsets in the Python-oriented
-  utc_time_zone() conversion. See BUGS.txt SWE-006.
-- Corrected local occultation documentation for the occulted body's rise
-  and set and for solar magnitude and Saros attributes.
+    swe.set_ephe_path(None)
+    coordinates, flags = swe.calc_ut(2451545.0, swe.SUN,
+                                     swe.FLG_MOSEPH | swe.FLG_SPEED)
 
-Security and safety
-~~~~~~~~~~~~~~~~~~
-- Added CAPI guards for unsafe native date and integer conversions,
-  heliacal conjunction indexing, and fixed-star catalogue numbers. The
-  Python-oriented and legacy layers inherit these protections. See BUGS.txt
-  SWE-001 through SWE-004.
-- Rejected lunar self-occultation and equivalent remapped Moon identifiers
-  at the CAPI boundary. See BUGS.txt SWE-017.
-- Guarded unsafe three-point SE_ECL_NUT calculations and heliocentric
-  crossings with incompatible bodies or topocentric flags. See BUGS.txt
-  SWE-010 and SWE-011.
+Use an explicit directory in place of None to select your ephemeris files.
+Importing the package no longer sets the search path. The example uses
+Moshier, which requires no data files.
 
-Breaking changes
-~~~~~~~~~~~~~~~~
-- The redesigned swisseph API changes function signatures, validation and
-  exception types. For example, calc_ut() returns a named result with flags,
-  coordinates and a diagnostic message in that order, replacing the previous
-  (coordinates, flags) tuple. Fatal calculation errors use SwissEphemerisError
-  where documented instead of the historical swisseph.Error.
-- Ordinary coordinate vectors are named tuple subclasses. Exact built-in
-  tuple checks must adapt. Successful, unambiguous SE_ECL_NUT calls now
-  unpack into four angles rather than six values. Flag combinations with
-  unreliable native output retain a plain six-tuple. See SWE-010 and
-  SWE-018 in BUGS.txt.
-- Import constants from swisseph.constants using their native prefixes, such
-  as SE_SUN in place of swisseph.SUN. Existing code can use swisseph.legacy
-  for compatibility.
-- Python house functions now return named results with the native status
-  first. They return negative statuses alongside any Porphyry fallback
-  values where the historical wrapper raised an exception. The result now
-  includes ten named ascmc values instead of eight. The ex2 variants
-  expose eight named ascmc speeds and the native diagnostic as message,
-  including on success.
-- CAPI safety guards can reject inputs that the original wrapper passed
-  to libswe. See BUGS.txt for the affected native paths.
-- Python 3.10 or later is required. The build always uses the bundled
-  libswe; it no longer links a system libswe found with pkg-config.
-- The package no longer sets the ephemeris path when imported. libswe uses
-  its compiled default path until set_ephe_path() is called. On Windows,
-  that default is \sweph\ephe\ on the current drive instead of
-  C:\sweph\ephe. legacy.set_ephe_path() keeps its default argument.
+Legacy includes intentional corrections listed below. You can migrate
+one calculation at a time. See docs/programmers_manual/migration.rst
+for examples and docs/programmers_manual/python_reference.rst for the
+new return types, array indices and error handling.
 
-See docs/programmers_manual/migration.rst for migration details. The
-Unreleased section describes the current development state and is not a
-published release.
+Changes that also affect legacy
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- lun_occult_when_loc() no longer caps magnitude (attr[0]) or obscuration
+  (attr[2]) at 1. Both can exceed 1 during totality. For a finite target
+  in totality, attr[2] is the apparent disc area of the Moon divided by
+  that of the target. If you display the percentage covered, show 100%
+  for totality. The legacy return tuple keeps its shape (SWE-016).
+
+- mooncross_node_ut() now uses Universal Time. The old wrapper called
+  the ephemeris-time function. Check saved node crossing times.
+
+- utc_time_zone() preserves seconds for whole-minute offsets within
+  +/-24 hours and valid clock fields, including leap seconds. Legacy
+  keeps its six-item tuple and native date normalization (SWE-006).
+
+- d2l() now returns negative results with the correct sign on affected
+  platforms. For example, d2l(-90.5) returns -91.
+
+- Solar twilight flags no longer shift fixed-star rise and set times.
+  When a star's rise or set cannot be found, the diagnostic can now
+  mention planet -1 instead of planet 0, including in gauquelin_sector()
+  (SWE-022).
+
+- rise_trans(), rise_trans_true_hor() and gauquelin_sector() methods
+  2 through 5 require a finite altitude from -500 to 25000 metres
+  inclusive. The legacy functions raise swe.Error before changing the
+  observer. Previously some searches succeeded outside this range,
+  depending on latitude. Gauquelin methods 0 and 1 are unaffected (SWE-029).
+
+- With scotopic vision selected, legacy heliacal_ut(),
+  heliacal_pheno_ut() and vis_limit_mag() no longer change the observer
+  before calling the library. An error after the library sets the site
+  can still leave the observer changed.
+
+- All interfaces now reject some inputs previously passed to the C
+  library. These include the Moon as the target of a lunar occultation
+  (ValueError, SWE-017). Check BUGS.txt for restrictions on dates,
+  catalogue numbers, heliacal searches, heliocentric crossings and
+  uses of ECL_NUT (SWE-001 through SWE-004, SWE-010, SWE-011, SWE-019).
+  Handle argument errors separately from legacy.Error.
+
+Moving to the new Python API
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The same calculation uses the following imports and return order.
+
+    import swisseph as swe
+    from swisseph import constants as c
+
+    swe.set_ephe_path(None)
+    flags, coordinates, message = swe.calc_ut(
+        2451545.0, c.SE_SUN, flags=c.SEFLG_MOSEPH | c.SEFLG_SPEED
+    )
+
+- Check argument names, defaults and unpacking order before switching.
+  calc_ut() returns the flags actually used first and includes a
+  diagnostic even on success. Check the flags for ephemeris fallback.
+  Catch swe.SwissEphemerisError for fatal calculation errors where
+  documented. Invalid arguments can raise TypeError or ValueError.
+
+- Many results are named tuples in swisseph.types. For calc_ut() you
+  can read result.return_flags, result.coordinates and result.message.
+  Replace exact tuple type checks. Some results omit unused buffer
+  slots. Standard c.SE_ECL_NUT results have four angles.
+  Type annotations and stubs are included.
+
+- House calculations expose the native status and any Porphyry fallback
+  values. Check the status even when cusps are returned. The ten ascmc
+  entries include reserved slot 8, which can be nonzero. The ex2 calls
+  expose eight meaningful angle speeds and a diagnostic (SWE-028).
+
+- Select a single event in rise_trans() and rise_trans_true_hor().
+  Conflicting event flags now raise ValueError. For Cartesian output
+  from calc_pctr(), omit c.SEFLG_RADIANS when using c.SEFLG_XYZ
+  (SWE-023, SWE-024, SWE-018).
+
+- lun_occult_when_glob() expands a centrality-only request to compatible
+  types. Exclusively annular or hybrid requests for a non-solar target
+  raise ValueError. A result of the opposite centrality triggers
+  RuntimeWarning, including in one-try mode. Check return_flags before
+  using the event. Legacy passes the original mask through (SWE-005,
+  SWE-020).
+
+- For native function names, positional calls, return codes and full
+  output buffers, use swisseph.capi. The three interfaces share native
+  settings within the same thread.
+
+Installation, data and reproducibility
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- Source builds use CMake and scikit-build-core. The package bundles
+  Swiss Ephemeris 2.10.04 and no longer selects a system library via
+  pkg-config. Ephemeris data files are installed separately.
+
+- set_ephe_path(None) selects the compiled default. A nonempty
+  SE_EPHE_PATH environment variable of at most 242 encoded bytes
+  overrides both this default and an explicit directory. Calling
+  legacy.set_ephe_path() without arguments keeps its old default.
+
+- On Linux and macOS the default now searches /usr/share/libswe/ephe
+  and /usr/local/share/libswe/ephe before /usr/share/swisseph and
+  /usr/local/share/swisseph. On Windows the default is \sweph\ephe\
+  on the current drive instead of C:\sweph\ephe. For custom builds,
+  SWISSEPH_EPHE_PATH replaces PYSWE_DEFAULT_EPHE_PATH.
+
+- When comparing results, record the data files and library version.
+  The updated library changes file selection at ephemeris boundaries,
+  fixed-star lookup for duplicate names, Delta T for ancient dates,
+  long-term sidereal time and cusp speeds for supported house systems.
+  The default direct JPL ephemeris is DE441.
+
+- On macOS, configure settings such as sidereal mode in each thread
+  that uses them. After close(), set the ephemeris path again and
+  restore any required JPL file, observer and non-default sidereal
+  mode (SWE-027).
+
+- Use importlib.metadata.version("pyswisseph") for the installed
+  distribution version. In the top-level swisseph module, version()
+  reports the bundled library version and __version__ is an integer
+  date code for the wrapper. Neither is available on swisseph.legacy.
+
+Clarifications for existing calculations
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- Rise and set status -2 means the requested event was not found.
+  It does not establish circumpolarity. The fast search ignores
+  FLG_TRUEPOS and FLG_NONUT. Use rise_trans_true_hor() with a zero
+  horizon to request the general method (SWE-025, SWE-026).
+
+- Prefer uppercase house codes except i for Sunshine/alt. Use N for
+  equal houses starting at 0 Aries. Lowercase n can give different
+  cusps and speeds in projected sidereal calculations (SWE-028).
+
+- A failed fixstar2(), fixstar2_ut() or fixstar2_mag() lookup can
+  indicate a catalogue problem. A successful position for a built-in
+  star such as Spica does not confirm catalogue availability (SWE-021).
+
+- refrac_extended() uses the supplied pressure even at zero. At the
+  horizon dip, use the scalar apparent-to-true result. The details
+  can show zero correction (SWE-012).
+
+- For heliacal_ut(), requesting no details can change the primary
+  visibility-limit date. Lunar searches may still return details.
+  Check heliacal_pheno_ut() endpoints before treating them as an
+  interval. In vis_limit_mag(), interpret the vision model only for
+  nonnegative status. The mixed-vision bit does not identify a
+  transition in the bundled library (SWE-013 through SWE-015).

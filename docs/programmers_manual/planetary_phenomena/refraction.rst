@@ -2,6 +2,8 @@
 Refraction
 ==========
 
+.. libswe-source: P060 SWE-008 SWE-012
+
 The refraction depends on the atmospheric pressure and temperature at the
 location of the observer.
 
@@ -12,40 +14,28 @@ location of the observer.
 This function was created thanks to and with the help of the archaeoastronomer
 Victor Reijs.
 
-It is more correct and more skilled than the old function ``refrac()``.
+An elevated observer can see objects below the geometric horizon, the
+plane perpendicular to gravity. The *dip* is the signed altitude of the
+ideal horizon, as seen over an unobstructed spherical surface. It is
+normally negative above sea level and zero at sea level.
 
-It allows correct calculation of refraction for altitudes above sea > 0, where
-the ideal horizon and planets that are visible may have a negative height.
-(for ``refrac()``, negative apparent heights do not exist!)
+Supply the atmospheric pressure at the observer in hPa. Passing zero to
+``refrac_extended()`` does not request a pressure estimate and can still
+produce a nonzero correction.
 
-It allows to manipulate the refraction constant.
+For a finite dip, the two directions use the apparent altitude to decide
+whether to apply the conversion.
 
-If ``atpress`` is given the value 0, the function estimates the pressure from
-the geographical altitude given in ``geoalt`` and ``attemp``. If ``geoalt`` is
-0, ``atpress`` will be estimated for sea level.
+- With ``SE_TRUE_TO_APP``, libswe returns the apparent altitude if it
+  reaches or exceeds the ideal horizon. Otherwise it returns the input
+  true altitude.
+- With ``SE_APP_TO_TRUE``, libswe converts an apparent altitude at or
+  above the ideal horizon. Below it, libswe returns the input unchanged.
 
-Function returns:
-
-- case 1, conversion from true altitude to apparent altitude:
-
-  - apparent altitude, if body is observable above ideal horizon
-  - true altitude (the input value); otherwise "ideal horizon" is the
-    horizon as seen above an ideal sphere (as seen from a plane over the
-    ocean with a clear sky)
-
-- case 2, conversion from apparent altitude to true altitude:
-
-  - the true altitude resulting from the input apparent altitude, if this
-    value is a plausible apparent altitude, i.e. if it is a position above
-    the ideal horizon
-  - the input altitude; otherwise in addition the array dret returns the
-    following values:
-
-   - ``dret[0]`` true altitude, if possible; otherwise input value;
-   - ``dret[1]`` apparent altitude, if possible; otherwise input value;
-   - ``dret[2]`` refraction;
-   - ``dret[3]`` dip of the horizon.
-
-The body is above the horizon if the ``dret[0]`` != ``dret[1]``.
-
-..
+At the exact dip, use ``result.converted_altitude`` for the true altitude
+in the second case. For example, at sea level with an apparent altitude
+of 0°, pressure of 1013 hPa, temperature of 15 °C and lapse rate of
+0.0065 K/m, the converted altitude is approximately −0.559739°. The
+native details can still report two zero altitudes and zero correction.
+Comparing the two detail altitudes alone cannot tell you whether libswe
+converted the input.

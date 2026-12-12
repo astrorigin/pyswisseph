@@ -53,16 +53,30 @@ class VisLimitMagTests(unittest.TestCase):
                 self.assertIs(type(restored.atmosphere), swisseph.types.AtmosphericConditions)
                 self.assertIs(type(restored.observer), swisseph.types.ObserverParameters)
                 self.assertEqual(restored, result)
-        raw = (3, tuple(map(float, range(10))), "venus", (2.0,) * 4, (3.0,) * 6, "warning")
-        with patch.object(capi, "swe_vis_limit_mag", return_value=raw):
-            result = fn(self.jd, self.site, "Venus")
-            self.assertEqual((result.return_code, result.object_name, result.message),
-                             (3, "venus", "warning"))
-            d = result.details
-            self.assertEqual((d.limiting_magnitude, d.object_true_altitude,
-                              d.object_azimuth, d.sun_true_altitude, d.sun_azimuth,
-                              d.moon_true_altitude, d.moon_azimuth, d.object_magnitude),
-                             (0., 1., 2., 3., 4., 5., 6., 7.))
+
+    def test_transition_masks_pass_through(self):
+        # SWE-014: simulate a backend that reports proximity to the transition.
+        mixed = capi.SE_MIXEDOPIC_FLAG
+        self.assertEqual((capi.SE_PHOTOPIC_FLAG, capi.SE_SCOTOPIC_FLAG, mixed), (0, 1, 2))
+        for code in (mixed, mixed | capi.SE_SCOTOPIC_FLAG):
+            with self.subTest(code=code):
+                raw = (code, tuple(map(float, range(10))), "venus",
+                       (2.0,) * 4, (3.0,) * 6, "warning")
+                with patch.object(capi, "swe_vis_limit_mag", return_value=raw):
+                    result = swisseph.vis_limit_mag(self.jd, self.site, "Venus", flags=self.flags)
+                    old = legacy.vis_limit_mag(self.jd, self.site, self.atmosphere,
+                                               self.observer, "Venus", self.flags)
+                self.assertIs(type(result.return_code), int)
+                self.assertEqual(result, (code, raw[1][:8], *raw[2:]))
+                self.assertEqual((result.return_code, result.object_name, result.message),
+                                 (code, "venus", "warning"))
+                self.assertIs(type(old[0]), float)
+                self.assertEqual(old, (float(code), raw[1]))
+                d = result.details
+                self.assertEqual((d.limiting_magnitude, d.object_true_altitude,
+                                  d.object_azimuth, d.sun_true_altitude, d.sun_azimuth,
+                                  d.moon_true_altitude, d.moon_azimuth, d.object_magnitude),
+                                 (0., 1., 2., 3., 4., 5., 6., 7.))
 
     def test_venus_and_layers(self):
         code, details, name, atmo, observer, message = capi.swe_vis_limit_mag(
@@ -92,8 +106,10 @@ class VisLimitMagTests(unittest.TestCase):
         self.assertIn('below', raw[5])
         self.assertEqual(swisseph.vis_limit_mag(self.jd, site, 'Venus', flags=self.flags),
                          (raw[0], raw[1][:8], *raw[2:]))
-        self.assertEqual(legacy.vis_limit_mag(self.jd, site, self.atmosphere, self.observer,
-                                              'Venus', self.flags), (-2.0, raw[1]))
+        old = legacy.vis_limit_mag(self.jd, site, self.atmosphere, self.observer,
+                                   'Venus', self.flags)
+        self.assertIs(type(old[0]), float)
+        self.assertEqual(old, (-2.0, raw[1]))
         raw = capi.swe_vis_limit_mag(self.jd, self.site, self.atmosphere, self.observer, 'Sun', self.flags)
         self.assertEqual(raw[0], -1)
         self.assertEqual(raw[2], 'sun')
@@ -107,8 +123,8 @@ class VisLimitMagTests(unittest.TestCase):
         self.assertEqual(str(caught.exception), 'swisseph.vis_limit_mag: ' + raw[5])
 
     def test_vision_models_and_suppressed_positions(self):
-        for model, expected in ((capi.SE_HELFLAG_VISLIM_PHOTOPIC, 0),
-                                (capi.SE_HELFLAG_VISLIM_SCOTOPIC, 1)):
+        for model, expected in ((capi.SE_HELFLAG_VISLIM_PHOTOPIC, capi.SE_PHOTOPIC_FLAG),
+                                (capi.SE_HELFLAG_VISLIM_SCOTOPIC, capi.SE_SCOTOPIC_FLAG)):
             for background in (capi.SE_HELFLAG_VISLIM_DARK,
                                capi.SE_HELFLAG_VISLIM_NOMOON):
                 with self.subTest(model=model, background=background):
@@ -118,7 +134,7 @@ class VisLimitMagTests(unittest.TestCase):
                     result = swisseph.vis_limit_mag(self.jd, self.site, "Venus", flags=flags)
                     self.assertEqual(result, (raw[0], raw[1][:8], *raw[2:]))
                     self.assertGreaterEqual(result.return_code, 0)
-                    self.assertEqual(result.return_code & 1, expected)
+                    self.assertEqual(result.return_code & capi.SE_SCOTOPIC_FLAG, expected)
                     self.assertEqual((result.details.moon_true_altitude,
                                       result.details.moon_azimuth), (-90., 0.))
                     if background == capi.SE_HELFLAG_VISLIM_DARK:

@@ -164,9 +164,10 @@ def calc_pctr(
         position, angular unit, and whether speed is calculated. The default
         explicitly requests the Swiss Ephemeris and high-precision speed.
         Because *center* explicitly defines the origin, libswe removes
-        ``SEFLG_HELCTR`` and ``SEFLG_BARYCTR``. The remaining mask is passed
-        without Python-side validation; consult both the returned flags and
-        message to determine what was actually applied.
+        ``SEFLG_HELCTR`` and ``SEFLG_BARYCTR``. Use ``SEFLG_RADIANS`` only
+        for polar coordinates. For Cartesian coordinates, request
+        ``SEFLG_XYZ`` alone or with other compatible flags. Consult both
+        the returned flags and message to determine what was applied.
     :Return: A tuple ``(return_flags, coordinates, message)`` containing:
 
         * ``coordinates``: six floats describing *body* relative to
@@ -203,8 +204,10 @@ def calc_pctr(
         barycentric positions, which the Moshier ephemeris does not provide.
 
     :Rtype: swisseph.types.CalculationResult
-    :Raises ValueError: If flags select unsafe three-point speed
+    :Raises ValueError: If *flags* combines ``SEFLG_XYZ`` and
+        ``SEFLG_RADIANS`` (SWE-018) or selects unsafe three-point speed
         calculation (SWE-010).
+    :Raises OverflowError: If *flags* is outside the signed 32-bit range.
     :Raises SwissEphemerisError: If libswe returns a negative code,
         including when *body* and *center* are identical or the requested
         ephemeris cannot provide the required barycentric positions. The
@@ -222,14 +225,22 @@ def calc_pctr(
     SEFLG_TOPOCTR it still selects three-point speed unless SEFLG_NOABERR or
     SEFLG_TRUEPOS is set.
 
-    SWE-018. XYZ combined with RADIANS can apply angular scaling to
-    selected Cartesian components. TOPOCTR can be echoed even though the
+    SWE-018. Libswe can apply angular scaling to selected Cartesian
+    components. If it unexpectedly returns both XYZ and RADIANS, the
+    coordinates remain a raw tuple. TOPOCTR can be echoed even though the
     configured terrestrial observer is not applied. SE_ECL_NUT as the
     target or center can feed unrelated data into the relative-position
-    calculation. The XYZ/RADIANS and SE_ECL_NUT cases return raw tuples.
+    calculation. These SE_ECL_NUT cases also return raw tuples.
     """
     body = _operator.index(body)
     center = _operator.index(center)
+    flags = _operator.index(flags)
+    # Preserve CAPI's integer range check before interpreting any bits.
+    if not -(2**31) <= flags < 2**31:
+        raise OverflowError("flags must be between -2147483648 and 2147483647")
+    cartesian_radians = _capi.SEFLG_XYZ | _capi.SEFLG_RADIANS
+    if (flags & cartesian_radians) == cartesian_radians:
+        raise ValueError("SEFLG_XYZ and SEFLG_RADIANS cannot be combined in calc_pctr()")
     return_code, xx, serr = _capi.swe_calc_pctr(
         tjd_et,
         body,
@@ -240,7 +251,6 @@ def calc_pctr(
         raise SwissEphemerisError("calc_pctr", return_code, xx, serr)
     # SWE-018: the Cartesian conversion and the pseudo-body operands
     # can produce vectors whose components have no reliable physical units.
-    cartesian_radians = _capi.SEFLG_XYZ | _capi.SEFLG_RADIANS
     if (
         _capi.SE_ECL_NUT in (body, center)
         or (return_code & cartesian_radians) == cartesian_radians
@@ -463,6 +473,8 @@ def fixstar2(
         exception preserves the code, coordinates and message in
         ``return_code``, ``xx`` and ``serr``, and the returned star name in
         ``star``.
+        A star-not-found message can also mean that libswe could not
+        load the catalogue (SWE-021).
     :Raises TypeError: If an argument has an incompatible type.
     :Raises ValueError: If *star* contains NUL or exceeds the CAPI byte
         limit.
@@ -509,6 +521,8 @@ def fixstar2_mag(star: str) -> types.FixedStarMagnitudeResult:
         exception preserves ``return_code``, ``serr``, the returned name in
         ``star``, and the returned value in ``magnitude`` and ``xx`` as a
         one-item tuple. Libswe currently returns zero magnitude on error.
+        A star-not-found message can also mean that libswe could not
+        load the catalogue (SWE-021).
     :Raises TypeError: If *star* is not a string.
     :Raises ValueError: If *star* contains NUL or exceeds the CAPI byte
         limit.
@@ -575,6 +589,8 @@ def fixstar2_ut(
         exception preserves the code, coordinates and message in
         ``return_code``, ``xx`` and ``serr``, and the returned star name in
         ``star``.
+        A star-not-found message can also mean that libswe could not
+        load the catalogue (SWE-021).
     :Raises TypeError: If an argument has an incompatible type.
     :Raises ValueError: If *star* contains NUL or exceeds the CAPI byte
         limit.

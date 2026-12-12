@@ -6,6 +6,11 @@
 from .. import capi as _capi
 
 
+# A nonempty star name selects the target. Avoid the solar ID for
+# rise/set twilight options (SWE-022), as in pyswisseph3.
+_STAR_BODY_PLACEHOLDER = -1
+
+
 __all__ = []
 
 for _name in dir(_capi):

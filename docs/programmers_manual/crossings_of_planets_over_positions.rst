@@ -2,6 +2,8 @@
 Functions to find crossings of planets over positions
 =====================================================
 
+.. libswe-source: P033 SWE-011
+
 These functions find the next crossing of the Sun over a given ecliptic
 position:
 

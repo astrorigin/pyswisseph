@@ -21,6 +21,7 @@ setters = {
     "pythonic": lambda mode, t0=0.0, ayan=0.0: swisseph.set_sid_mode(mode=mode, t0=t0, ayan_t0=ayan),
     "legacy": lambda mode, t0=0.0, ayan=0.0: legacy.set_sid_mode(mode=mode, t0=t0, ayan_t0=ayan),
 }
+capi.swe_set_ephe_path(None)
 setter = setters[sys.argv[1]]
 jd, flags = 2451545.0, capi.SEFLG_MOSEPH | capi.SEFLG_SIDEREAL
 
@@ -50,9 +51,19 @@ setter(254)
 check(capi.swe_get_ayanamsa(jd) == fagan, "unknown mode 254")
 setter(-1)
 check(capi.swe_get_ayanamsa(jd) == fagan, "mode -1")
-setter(capi.SE_SIDM_LAHIRI)
-capi.swe_close()
-check(capi.swe_get_ayanamsa(jd) == fagan, "after swe_close")
+# SWE-027: check the immediate reset and a separate restart with no
+# intervening calculation that could itself initialize the default mode.
+close = {"capi": capi.swe_close, "pythonic": swisseph.close,
+         "legacy": legacy.close}[sys.argv[1]]
+for restart in (False, True):
+    check(setter(capi.SE_SIDM_LAHIRI) is None)
+    check(capi.swe_get_ayanamsa(jd) == lahiri, "before close")
+    check(close() is None)
+    if restart:
+        capi.swe_set_ephe_path(None)
+    check(capi.swe_get_ayanamsa(jd) == fagan, "after close", restart)
+    check(setter(capi.SE_SIDM_LAHIRI) is None)
+    check(capi.swe_get_ayanamsa(jd) == lahiri, "restored mode", restart)
 '''
         for layer in ("capi", "pythonic", "legacy"):
             with self.subTest(layer=layer):

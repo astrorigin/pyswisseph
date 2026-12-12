@@ -43,9 +43,11 @@ PyDoc_STRVAR(
     "\n"
     "    Attributes describe the event at maximum:\n"
     "\n"
-    "    * 0: magnitude, fraction of object diameter covered by the Moon.\n"
+    "    * 0: linear magnitude, which can exceed 1 in totality.\n"
     "    * 1: ratio of lunar diameter to object diameter.\n"
-    "    * 2: obscuration, fraction of the object disc covered.\n"
+    "    * 2: native obscuration, normally the fraction covered for partial\n"
+    "      overlap and the disc area ratio for an annular event. For a\n"
+    "      point source, indices 0, 1 and 2 are 1, 0 and 1.\n"
     "    * 3: core shadow diameter in km.\n"
     "    * 4: object azimuth in degrees from south toward west.\n"
     "    * 5 and 6: true and apparent object altitude in degrees.\n"
@@ -65,7 +67,12 @@ PyDoc_STRVAR(
     "\n"
     "A search without one-try can be long or reach the end of the ephemeris.\n"
     "Libswe sets its topocentric position and may change tidal acceleration;\n"
-    "these changes persist, including on a later error."
+    "these changes persist, including on a later error.\n\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "SWE-016. In totality, attr[2] is the ratio of apparent disc areas\n"
+    "(Moon to object), which exceeds 1 for a finite target.\n"
+    "See :ref:`occultation-magnitude` for the formulas and special cases.\n"
 );
 
 static PyObject *

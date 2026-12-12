@@ -15,6 +15,8 @@ from . import types
 from .types import FloatLike
 from ._errors import SwissEphemerisError
 from ._validation import (
+    _STAR_BODY_PLACEHOLDER,
+    _check_geopos_altitude,
     _check_latitude,
     _finite_float,
     _float_items,
@@ -52,8 +54,9 @@ def gauquelin_sector(
     :Param geopos: Observer position as a sequence or other iterable of at
         least three numbers: longitude in degrees (east positive), geodetic
         latitude in degrees (north positive), and altitude in meters above
-        sea level. Extra items are ignored. Libswe checks altitude from -500
-        through 25000 meters for methods 2 through 5.
+        sea level. Extra items are ignored. Methods 2 through 5 require a
+        finite altitude from -500 through 25000 meters, inclusive. Methods
+        0 and 1 have no such restriction.
     :Type geopos: iterable of float
     :Param float atpress: Keyword-only atmospheric pressure in mbar (hPa).
         The default zero lets libswe estimate pressure from altitude for
@@ -82,7 +85,9 @@ def gauquelin_sector(
     :Raises TypeError: If an argument has an incompatible type or *geopos*
         has fewer than three items.
     :Raises ValueError: If the star name is empty, contains NUL or exceeds
-        the CAPI UTF-8 byte limit.
+        the CAPI UTF-8 byte limit. For methods 2 through 5, an invalid
+        altitude raises this exception before the native call, leaving
+        the observer unchanged (SWE-029).
         Also raised for unsafe three-point speed (SWE-010) and for
         ``SE_ECL_NUT`` with methods 4 and 5 (SWE-019).
     :Raises OverflowError: If a numeric conversion overflows.
@@ -100,7 +105,7 @@ def gauquelin_sector(
     if isinstance(body, str):
         if not body:
             raise ValueError("body must not be an empty star name")
-        ipl, starname = 0, body
+        ipl, starname = _STAR_BODY_PLACEHOLDER, body
     else:
         try:
             ipl = _operator.index(body)
@@ -108,6 +113,9 @@ def gauquelin_sector(
             raise TypeError("body must be an integer or star name") from None
         starname = None
     geopos = _float_items(_geopos_items(geopos), "geopos", finite=False)
+    method = _operator.index(method)
+    if 2 <= method <= 5:
+        _check_geopos_altitude(geopos[2])
 
     return_code, starname, sector, serr = _capi.swe_gauquelin_sector(
         tjd_ut, ipl, starname, flags, method, geopos, atpress, attemp
@@ -411,6 +419,9 @@ def houses_ex(
         positive.
     :Param str hsys: Recognized ASCII house-system letter, default ``P`` for
         Placidus. Lowercase is accepted; ``G`` and ``g`` select Gauquelin.
+        Prefer uppercase codes except for Sunshine/alt. (``i``). Use
+        ``N`` for equal houses starting at 0° Aries. In
+        sidereal projections, ``n`` can give different cusps (SWE-028).
     :Param int flags: Libswe flags, default 0. ``SEFLG_SIDEREAL`` selects
         sidereal houses, ``SEFLG_NONUT`` uses the mean equator and equinox
         of date, and ``SEFLG_RADIANS`` requests radians. When no sidereal
@@ -462,6 +473,9 @@ def houses_ex2(
         positive.
     :Param str hsys: Recognized ASCII house-system letter, default ``P`` for
         Placidus. Lowercase is accepted; ``G`` and ``g`` select Gauquelin.
+        Prefer uppercase codes except for Sunshine/alt. (``i``). Use
+        ``N`` for equal houses starting at 0° Aries. In
+        sidereal projections, ``n`` can give different cusps (SWE-028).
     :Param int flags: Libswe flags, default 0. ``SEFLG_SIDEREAL`` selects
         sidereal houses, ``SEFLG_NONUT`` uses the mean equator and equinox
         of date, and ``SEFLG_RADIANS`` requests radians. When no sidereal

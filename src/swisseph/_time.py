@@ -551,8 +551,10 @@ def utc_time_zone(
         range.
     :Raises OverflowError: If a calendar field exceeds its C integer range.
 
-    Offsets that are whole minutes preserve seconds exactly. Fractional
-    minutes can introduce floating-point rounding. The Gregorian calendar
+    An offset preserves seconds exactly if its float value equals
+    ``minutes / 60`` for an integer number of minutes. For example,
+    ``2.05`` hours shifts the time by exactly 123 minutes. Other offsets
+    can introduce floating-point rounding. The Gregorian calendar
     applies throughout. Libswe does not determine the offset for a location
     or date. It does not know daylight-saving rules and
     does not check whether a leap second occurred on the given date.
@@ -588,11 +590,13 @@ def utc_time_zone(
         raise ValueError("second must be at least 0 and less than 61")
     if not -24 <= offset <= 24:
         raise ValueError("offset must be between -24 and 24 hours")
-    offset_minutes = offset * 60.0
-    if offset_minutes.is_integer():
+    # Multiplication alone can miss a whole minute or round a nearby
+    # fractional offset to one. Check the original hours (SWE-006).
+    offset_minutes = round(offset * 60)
+    if offset == offset_minutes / 60:
         # Keep seconds separate so that a minute boundary and a leap second
         # survive the shift exactly. Let libswe handle Gregorian rollover.
-        day_shift, minute_of_day = divmod(hour * 60 + minute - int(offset_minutes), 1440)
+        day_shift, minute_of_day = divmod(hour * 60 + minute - offset_minutes, 1440)
         if day_shift:
             year, month, day, _, _, _ = _capi.swe_utc_time_zone(
                 year, month, day, 0, 0, 0.0, -24.0 * day_shift

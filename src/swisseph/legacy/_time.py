@@ -125,7 +125,42 @@ def time_equ(tjdut):
 
 
 def utc_time_zone(year, month, day, hour, minutes, seconds, offset):
+    """Subtract an offset in hours and return six Gregorian date/time fields.
+
+    For hours 0–23, minutes 0–59 and seconds in [0, 61), offsets equal
+    to an integer minute count divided by 60 within ±24 hours preserve
+    seconds exactly (SWE-006). Other inputs use the native conversion.
+    Libswe handles calendar normalization in both cases.
+    """
+    # Convert once in CAPI argument order. Legacy accepts a wider range
+    # of calendar inputs than the Python-oriented interface.
+    fields = []
+    for value in (year, month, day, hour, minutes):
+        value = _operator.index(value)
+        if not -(2**31) <= value < 2**31:
+            raise OverflowError("integer does not fit in a signed 32-bit integer")
+        fields.append(value)
+    year, month, day, hour, minutes = fields
+    seconds = _time_zone_float(seconds)
+    offset = _time_zone_float(offset)
+    if (0 <= hour < 24 and 0 <= minutes < 60 and 0 <= seconds < 61
+            and -24 <= offset <= 24):
+        shift = round(offset * 60)
+        if offset == shift / 60:
+            days, remainder = divmod(hour * 60 + minutes - shift, 1440)
+            # Keep the native date checks and normalization even when
+            # the shift does not cross midnight.
+            date = _capi.swe_utc_time_zone(year, month, day, 0, 0, 0., -24. * days)
+            return (*date[:3], *divmod(remainder, 60), seconds)
     return _capi.swe_utc_time_zone(year, month, day, hour, minutes, seconds, offset)
+
+
+def _time_zone_float(value):
+    if isinstance(value, float):
+        return float.__float__(value)
+    if not (hasattr(type(value), "__float__") or hasattr(type(value), "__index__")):
+        raise TypeError(f"must be real number, not {type(value).__name__}")
+    return float(value)
 
 
 def utc_to_jd(year, month, day, hour, minutes, seconds, cal=GREG_CAL):

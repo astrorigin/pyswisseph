@@ -26,6 +26,7 @@ of the birth date. With the new Swiss Ephemeris algorithm (method no. 3) it is
 possible to compute the positions of the transit planets referred to the
 ecliptic of the birth date, i.e. the so-called precession-corrected transits.
 This is more precise than just correcting for the precession in longitude (see
-details in the programmer's documentation swephprg.doc, Ch. 8.1). TODO
+details in the programmer's documentation swephprg.pdf, chapter 11 "Sidereal
+mode functions", in this manual :doc:`/programmers_manual/sidereal_mode`).
 
 ..

@@ -2,10 +2,8 @@
 Pholus
 ======
 
-Pholus is a minor planet with orbital characteristics that are similar to
-Chiron's. It was discovered in 1992. Pholus' orbital elements are not yet as
-well-established as Chiron's. Our ephemeris is reliable from 1500 CE through
-now. Outside the 20th century it will probably have to be corrected by several
-arc minutes during the coming years.
+Pholus is a minor planet with an orbit similar to Chiron's. It was discovered
+in 1992. Because of close encounters with Saturn, its orbit becomes chaotic
+before 2959 BCE and after 7309 CE.
 
 ..

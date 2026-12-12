@@ -2,6 +2,8 @@
 Find position of maximal eclipse
 ================================
 
+.. libswe-source: P048 SWE-016
+
 This function can be used to find out the geographic position, where, for a
 given time, a central eclipse is central or where a non-central eclipse is
 maximal.

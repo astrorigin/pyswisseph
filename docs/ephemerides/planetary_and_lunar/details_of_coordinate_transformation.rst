@@ -30,7 +30,8 @@ However, within the solar system only the Sun has enough mass to deflect
 light significantly. Gravity deflection is greatest for distant planets and
 stars, but never greater than 1.8". When a planet disappears behind the Sun,
 the Explanatory Supplement recommends to set the deflection = 0. To avoid
-discontinuities, we chose a different procedure. See Appendix A. TODO
+discontinuities, we chose a different procedure. See
+:doc:`Appendix A </appendix/gravity_deflection_behind_the_sun>`.
 
 "Annual" aberration of light
 ============================
@@ -64,7 +65,7 @@ Vondrák/Capitaine/Wallace 2011.)
 Nutation (true equinox of date)
 ===============================
 
-A short-period oscillation of the vernal equinox. It results from the Moon’s
+A short-period oscillation of the vernal equinox. It results from the Moon's
 gravity which acts on the equatorial bulge of the Earth. The period of nutation
 is identical to the period of a cycle of the lunar node, i.e. 18.6 years. The
 difference between the true vernal point and the mean one is always below 17".

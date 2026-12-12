@@ -77,6 +77,34 @@ class RiseTransTests(unittest.TestCase):
                                       caught.exception.star, caught.exception.serr),
                                      (-1, (123.0,), "Star,abc", "failed"))
 
+    def test_rise_set_calculation_flags_match_capi(self):
+        """SWE-026: preserve the native method and its event time."""
+        self.addCleanup(capi.swe_close)
+        capi.swe_set_ephe_path(None)
+        site = (10.0, 50.0, 0.0)
+        for jd, event in ((2460735.5, capi.SE_CALC_SET),
+                          (2460919.5, capi.SE_CALC_RISE)):
+            for extra in (0, capi.SEFLG_TRUEPOS, capi.SEFLG_NONUT):
+                flags = capi.SEFLG_MOSEPH | extra
+                for name, rsmi, horizon in (
+                    ("rise_trans", event, ()),
+                    ("rise_trans", event | capi.SE_BIT_FORCE_SLOW_METHOD, ()),
+                    ("rise_trans_true_hor", event, (0.0,)),
+                ):
+                    with self.subTest(jd=jd, function=name, rsmi=rsmi, flags=flags):
+                        raw = getattr(capi, "swe_" + name)(
+                            jd, capi.SE_SUN, None, flags, rsmi, site, 0, 0, *horizon)
+                        code, star, time, message = raw
+                        self.assertEqual((code, star, message), (0, None, ""))
+                        self.assertGreater(time, jd)
+                        self.assertLess(time, jd + 1)
+                        self.assertEqual(getattr(swisseph, name)(
+                            jd, capi.SE_SUN, rsmi, site, flags=flags),
+                            (0, time, None, ""))
+                        self.assertEqual(getattr(legacy, name)(
+                            jd, legacy.SUN, rsmi, site, flags=flags),
+                            (0, (time,) + (0.0,) * 9))
+
     def test_events_and_layers(self):
         site = (8.55, 47.37, 400)
         for event in (0, capi.SE_CALC_RISE, capi.SE_CALC_SET,
@@ -129,6 +157,55 @@ class RiseTransTests(unittest.TestCase):
                 swisseph.rise_trans(2451545, "Star", 1, (0, 0, 0))
         self.assertEqual((caught.exception.star, caught.exception.xx, caught.exception.serr),
                          ("Star,abc", (123.0,), "failed"))
+
+    def test_swe_025_no_event_without_circumpolar_body(self):
+        self.addCleanup(capi.swe_close)
+        # SWE-025: -2 means no event found in the search window (about one
+        # day), not only a circumpolar body. Each case checks the geometry
+        # with the Sun's declination at noon (Moshier, changes by less than
+        # 0.3 degrees a day in these cases): culmination altitudes are
+        # 90 - lat + dec (upper) and lat + dec - 90 (lower), latitude north.
+        message = "rise or set not found for planet 0"
+        cases = (
+            # 2025-06-21, 62N: the Sun rises and sets but its lower
+            # culmination (about -4.6 deg) stays above civil dusk (-6 deg).
+            (2460847.5, 62.0, capi.SE_CALC_SET | capi.SE_BIT_CIVIL_TWILIGHT,
+             lambda lat, dec: lat + dec - 90 > -6 + 1
+             and 90 - lat + dec > 0 > lat + dec - 90),
+            # 2025-12-01, 75N, polar night: the upper culmination (about
+            # -6.9 deg) stays below the horizon, refraction and disc
+            # included (under 1 deg).
+            (2461010.5, 75.0, capi.SE_CALC_RISE,
+             lambda lat, dec: 90 - lat + dec < -1 - 1),
+        )
+        for jd, lat, event, geometry in cases:
+            site = (10.0, lat, 0.0)
+            with self.subTest(jd=jd, lat=lat, event=event):
+                flags = capi.SEFLG_MOSEPH | capi.SEFLG_EQUATORIAL
+                status, sun, diagnostic = capi.swe_calc_ut(jd + 0.5, capi.SE_SUN, flags)
+                self.assertEqual((status, diagnostic), (flags, ""))
+                dec = sun[1]
+                self.assertTrue(geometry(lat, dec), dec)
+                raw = capi.swe_rise_trans(jd, capi.SE_SUN, None,
+                                          capi.SEFLG_MOSEPH, event, site, 0, 0)
+                self.assertEqual(raw, (-2, None, 0.0, message))
+                self.assertEqual(
+                    swisseph.rise_trans(jd, capi.SE_SUN, event, site,
+                                        flags=capi.SEFLG_MOSEPH),
+                    RiseTransitResult(-2, 0.0, None, message))
+                self.assertEqual(
+                    legacy.rise_trans(jd, legacy.SUN, event, site,
+                                      flags=legacy.FLG_MOSEPH),
+                    (-2, (0.0,) * 10))
+        # Control: on the twilight date the Sun rises and sets at 62N.
+        for event in (capi.SE_CALC_RISE, capi.SE_CALC_SET):
+            with self.subTest(control=event):
+                code, name, time, text = capi.swe_rise_trans(
+                    2460847.5, capi.SE_SUN, None, capi.SEFLG_MOSEPH, event,
+                    (10.0, 62.0, 0.0), 0, 0)
+                self.assertEqual((code, name, text), (0, None, ""))
+                self.assertGreater(time, 2460847.5)
+                self.assertLess(time, 2460848.5)
 
     def test_defaults_and_validation(self):
         with patch.object(capi, "swe_rise_trans", return_value=(0, None, 2.0, "")) as call:
@@ -300,16 +377,16 @@ class RiseTransTests(unittest.TestCase):
                                  (label, "2017", "04", "12"))
                 self.assertAlmostEqual(float(match.group(5)), hour,
                                        delta=1 / 3600)
-        circumpolar = RiseTransitResult(-2, 0.0, None, "not found")
+        no_event = RiseTransitResult(-2, 0.0, None, "not found")
         output = io.StringIO()
         with patch.object(swisseph, "rise_trans",
-                          return_value=circumpolar), redirect_stdout(output):
+                          return_value=no_event), redirect_stdout(output):
             runpy.run_path(str(example), run_name="__main__")
         self.assertEqual(output.getvalue(),
                          "not found\nSunrise: no event found\n"
                          "not found\nSunset: no event found\n")
 
-    def test_legacy_topo_before_slow_path_error(self):
+    def test_swe_029_legacy_preserves_observer_on_altitude_error(self):
         script = '''
 from swisseph import capi, legacy
 
@@ -321,23 +398,25 @@ def check(condition, *info):
 
 jd, site = 2451545.0, (8.55, 47.37, 25001)
 flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
+capi.swe_set_ephe_path(None)
 capi.swe_set_topo(-70, -30, 0)
-before = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
+before = capi.swe_calc_ut(jd, capi.SE_MOON, flags)
 try:
     legacy.rise_trans(jd, legacy.SUN, legacy.CALC_MTRANSIT, site, flags=flags)
-except legacy.Error:
-    pass
+except legacy.Error as exc:
+    check(str(exc) == "swisseph.rise_trans: location for swe_rise_trans() "
+          "must be between -500 and 25000 m above sea", exc)
 else:
     raise AssertionError("expected altitude error")
-after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
-capi.swe_set_topo(*site)
-check(before != after and after == capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1])
+after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)
+check((before[0], before[2]) == (flags, ""), before)
+check(after == before, before, after)
 '''
         subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
 
     def test_swe_022_star_ignores_twilight_bits(self):
         # SWE-022. libswe applies solar twilight to a star when ipl is
-        # SE_SUN. The Python layers pass SE_ECL_NUT for a star name; CAPI
+        # SE_SUN. The Python layers pass -1 for a star name; CAPI
         # keeps the native behavior. Built-in Spica in an empty directory;
         # SE_EPHE_PATH is removed because libswe prefers it to the argument.
         script = '''
@@ -393,7 +472,7 @@ for event in (c.SE_CALC_RISE, c.SE_CALC_SET):
         for body in (c.SE_SUN, "", "\\0Spica"):
             check(legacy.rise_trans(jd, body, event | bit, site, flags=flags)
                   == (0, (sun[2],) + (0.0,) * 9), body, event, bit)
-# Visible change: the native circumpolar message names the ipl passed.
+# Visible change: the native no-event message names the ipl passed.
 result = swisseph.rise_trans(jd, star, c.SE_CALC_RISE, (8.0, 89.0, 0.0),
                              flags=flags)
 check(tuple(result) == (-2, 0.0, name, "rise or set not found for planet -1"),

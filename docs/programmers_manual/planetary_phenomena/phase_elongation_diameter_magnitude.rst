@@ -2,6 +2,8 @@
 Phase, phase angle, elongation, apparent diameter, apparent magnitude, etc
 ==========================================================================
 
+.. libswe-source: P057 SWE-019
+
 These functions compute phase, phase angle, elongation, apparent diameter,
 apparent magnitude for the Sun, the Moon, all planets and asteroids. The two
 functions do exactly the same but expect a different time parameter.

@@ -31,8 +31,7 @@ The heliacal events that can be determined are:
   - Morning last
 
 The acronychal risings and settings (also called cosmical settings) of superior
-planets are a different matter. They will be added in a future version of the
-Swiss Ephemeris.
+planets are a different matter. They are not implemented.
 
 The principles behind the calculation are based on the visibility criterion of
 Schaefer [1993, 2000], which includes dependencies on aspects of:
@@ -131,9 +130,10 @@ heliacal event), when the studied object is visible (by using the
 3. Geographic limitations of ``swe.heliacal_ut`` and strange behavior of planets
    in high geographic latitudes
 
-This function is limited to geographic latitudes between 60S and 60N. Beyond
-that the heliacal phenomena of the planets become erratic. We found cases of
-strange planetary behavior even at 55N.
+Results beyond about 60 degrees geographic latitude are unreliable, because the
+heliacal phenomena of the planets become erratic there; at very high latitudes
+often no heliacal event is found. We found cases of strange planetary behavior
+even at 55N.
 
 An example:
 

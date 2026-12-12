@@ -38,6 +38,8 @@ PyDoc_STRVAR(capi_swe_fixstar2_doc,
     "    ``SEFLG_EQUATORIAL`` selects right ascension and declination;\n"
     "    ``SEFLG_XYZ`` selects x, y, z and their rates in AU and AU/day.\n"
     "    Libswe zeros the six values on fatal error.\n"
+    "    A star-not-found diagnostic can also indicate that libswe could\n"
+    "    not load the catalogue (SWE-021).\n"
     ":Rtype: tuple[int, str, tuple[float, float, float, float, float, float],\n"
     "    str]\n"
     ":Raises TypeError: If argument types are incompatible.\n"

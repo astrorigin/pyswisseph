@@ -64,6 +64,8 @@ allow the sophisticated users to exploit it.
 Release memory
 ==============
 
+.. libswe-source: P003 SWE-027
+
 .. autofunction:: swisseph.close
 
 The JPL files

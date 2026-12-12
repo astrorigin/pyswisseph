@@ -2,15 +2,15 @@
 ΔT (Delta T)
 ============
 
-Ephemerides of planets are calculated using so called Terrestrial Time (which
-replaces former Ephemeris Time (ET)). Terrestrial time is a perfectly uniform
+Ephemerides of planets are calculated using so called *Terrestrial Time* (which
+replaces former *Ephemeris Time* (ET)). Terrestrial time is a perfectly uniform
 time measure based on atomic clocks (SI seconds). Computations of sidereal time
-and houses, on the other hand, are calculated using Universal Time (UT).
+and houses, on the other hand, are calculated using *Universal Time* (UT).
 Universal Time is based on the rotational period of the Earth (the day), which
 is not perfectly uniform. The difference between TT (ET) and UT is called ΔT
-("Delta T"), and is defined as ΔT = TT – UT.
+("Delta T"), and is defined as ΔT = TT -- UT.
 
-The Earth's rotation decreases slowly, currently at the rate of roughly 0.5 –
+The Earth's rotation decreases slowly, currently at the rate of roughly 0.5 --
 1 second per year, but in an irregular and unpredictable way. The value of ΔT
 cannot be calculated with accuracy for the future or the remote past. Future
 values of ΔT can only be determined in hindsight from astronomical
@@ -21,58 +21,53 @@ historical epochs after 720 BCE. For the remoter past or the future,
 estimations must be made. Numerous occultations of stars by the Moon have
 provided more exact values for ΔT for epochs after 1700. Since 1962, ΔT has
 been determined from extremely accurate measurements of the Earth rotation by
-the International Earth Rotation and Reference Systems Service (IERS).
+the *International Earth Rotation and Reference Systems Service* (IERS).
 
-Swiss Ephemeris 2.10.04 uses the model of Stephenson, Morrison, and
-Hohenkerk with its 2020 addendum. It also updates the observations and
-predictions through 2033, corrects the tidal acceleration adjustment, and
-uses DE441 as the default lunar tidal acceleration.
+Swiss Ephemeris version 2.10.04 and later use the ΔT values published in:
 
-The 2020 addendum by Morrison, Stephenson, Hohenkerk and Zawilski was
-published in *Royal Society Proceedings A* 477 (2021),
-doi:10.1098/rspa.2020.0776. Version 2.10.04 uses its values for the
-years −720 to 1962. Before −720 it uses the long-term expression from
-the JPL Horizons manual. From 1962 onward it uses Astronomical Almanac
-and IERS data.
+- Morrison, L.V., Stephenson, F.R., Hohenkerk, C.Y., and Zawilski, M.,
+  "Addendum 2020 to 'Measurement of the Earth's rotation: 720 BC to AD 2015'",
+  Royal Society Proceedings A 477 (2021),
+  https://royalsocietypublishing.org/rspa/article/477/2246/20200776/82346/Addendum-2020-to-Measurement-of-the-Earth-s,
+  retrieved 18 October 2026.
 
-Historical models
------------------
-
-The historical model introduced in Swiss Ephemeris 2.06 was published in:
-
-- Stephenson, F.R., Morrison, L.V., and Hohenkerk, C.Y., "Measurement of the
-  Earth's Rotation: 720 BCE to CE 2015", Royal Society Proceedings A (2016),
-  doi:10.1098/rspa.2016.0404.
-
-That version used these algorithms before 1 January 1955 and then used
-the values provided by the Astronomical Almanac, pp. K8-9 (since AA 1986). From
-1974 on we use values calculated from data of the Earth Orientation Department
-of the US Naval Observatory:
+These values are used for the years -720 to 1962. Before -720, we use the
+formula given in the manual of JPL Horizons
+(https://ssd.jpl.nasa.gov/horizons/manual.html#frames, chapter "Universal
+Time (TDB -> UT Conversion)"), so that our values agree with Horizons. From
+1962 on, we use the values provided by the Astronomical Almanac, pp. K8-9, and
+by the IERS. From 1974 on we use values calculated from data of the Earth
+Orientation Department of the US Naval Observatory:
 
 - (TAI-UTC) from: ftp://maia.usno.navy.mil/ser7/tai-utc.dat;
+
 - (UT1-UTC) from: ftp://ftp.iers.org/products/eop/rapid/standard/finals.data;
   or
+
 - ftp://maia.usno.navy.mil/ser7/finals.all;
   file description in: ftp://maia.usno.navy.mil/ser7/readme.finals.
 
 ``Delta T = TAI-UT1 + 32.184 sec = (TAI-UTC) - (UT1-UTC) + 32.184 sec``
 
 For epochs before 1955, the ΔT function adjusts for a value of secular tidal
-acceleration ndot that is consistent with the ephemeris used (LE431 has ndot =
--25.80 arcsec/cty2, LE405/406 has ndot = -25.826 arcsec/cty2, ELP2000 and DE200
-ndot = -23.8946 arcsec/cty2). The ΔT values of Astronomical Almanac are
-consistent with ndot = -26 arcsec/cty2, those of Stephenson & alii 2016 with
-ndot = -25.85 arcsec/cty2.
+acceleration ndot that is consistent with the ephemeris used (DE441 has ndot =
+-25.936 arcsec/cty², LE431 has ndot = -25.80 arcsec/cty², LE405/406 has
+ndot = -25.826 arcsec/cty², ELP2000 and DE200 ndot = -23.8946 arcsec/cty²).
+The ΔT values of Astronomical Almanac are consistent with ndot = -26
+arcsec/cty², those of Stephenson & alii 2016 with ndot = -25.85
+arcsec/cty², those of Morrison et al. (2021) with ndot = -25.82
+arcsec/cty².
 
-For the time after the last tabulated value, that version used the formula of Stephenson
-(1997; p. 507), with a modification that avoids a discontinuity at the end of
-the tabulated period. A linear term is added that makes a slow transition from
-the table to the formula over a period of 100 years.
+For the time after the last tabulated value, we use a polynomial of 3rd degree
+based on data given by Stephenson, Morrison and Hohenkerk (2016) until the year
+2500, and a parabola after that. A linear term is added that makes a slow
+transition from the table to the formula over a period of 100 years.
 
 The ΔT algorithms have been changed with the Swiss Ephemeris releases 1.64
-(Stephenson 1997), 1.72 (Morrison/Stephenson 2004), 1.77 (Espenak & Meeus) and
-2.06 (Stephenson/Morrison/Hohenkerk). These updates have caused changes in
-ephemerides that are based on Universal Time.
+(Stephenson 1997), 1.72 (Morrison/Stephenson 2004), 1.77 (Espenak & Meeus),
+2.06 (Stephenson/Morrison/Hohenkerk 2016) and 2.10.04
+(Morrison/Stephenson/Hohenkerk/Zawilski 2021). These updates have caused
+changes in ephemerides that are based on Universal Time.
 
 Until version 2.05.01, the Swiss Ephemeris has used the ΔT values provided by
 Astronomical Almanac K8-9 starting from the year 1633. Before 1600, polynomials

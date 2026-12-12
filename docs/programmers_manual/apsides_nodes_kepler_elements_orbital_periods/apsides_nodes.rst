@@ -15,8 +15,11 @@ The definitions are:
 
 The parameter ``flags`` allows the same specifications as with the function
 ``calc_ut()``. I.e., it contains the Ephemeris flag, the heliocentric,
-topocentric, speed, nutation flags etc. See chapter
-:doc:`/programmers_manual/planetary_positions/options_chosen_by_flag_bits/index`
+topocentric, speed, nutation flags etc. With ``SEFLG_J2000`` the nodes are
+those on the ecliptic of date, given in J2000 coordinates (their latitude is
+not 0). For the node on the J2000 ecliptic use ``get_orbital_elements()``. See
+chapter
+:doc:`/programmers_manual/planetary_positions/options_chosen_by_flag_bits/index`.
 
 The parameter ``method`` tells the function what kind of nodes or apsides are
 required:

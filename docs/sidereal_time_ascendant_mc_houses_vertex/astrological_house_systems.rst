@@ -266,7 +266,7 @@ planets are subdivided. There are a couple of differences, though.
   sectors are the sectors 36 – 3, 9 – 12, 19 – 21, 28 – 30.
 - More sophisticated algorithms are used to calculate the exact house position
   of a planet (see chapters 6.4 and 6.5 on house positions and Gauquelin sector
-  positions of planets). TODO
+  positions of planets).
 
 Krusinski/Pisa/Goelzer system
 =============================
@@ -482,7 +482,7 @@ Placalc also made no difference between Placidus/Koch on one hand and
 Regiomontanus/Campanus on the other as Swiss Ephemeris does. In Swiss
 Ephemeris, the geometrical definition of Regiomontanus/Campanus is strictly
 followed, even for the price of getting the houses in "wrong" order.
-(see above, Chapter 4.1.) TODO
+(see above, Chapter 4.1.)
 
 2. ASTROLOG program as written by Walter Pullen
 -----------------------------------------------
@@ -505,8 +505,8 @@ software.
 4. Other astrology programs
 ---------------------------
 
-Because most astrology programs still use the Placalc module, they follow the
-Placalc method for houses inside the polar circles. They give priority to keep
+Because some older astrology programs still use the Placalc module, they
+follow the Placalc method for houses inside the polar circles. They give priority to keep
 the MC above the horizon and switch the Ascendant by 180 degrees if necessary
 to keep the quadrants in order.
 

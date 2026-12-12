@@ -28,6 +28,8 @@ PyDoc_STRVAR(capi_swe_fixstar2_mag_doc,
     "    strictly valid for the year 2000: variability and changes in\n"
     "    distance are not accounted for. Unlike the position function's\n"
     "    built-in star records, this function searches the indexed catalogue.\n"
+    "    A star-not-found diagnostic can also indicate that libswe could\n"
+    "    not load the catalogue (SWE-021).\n"
     ":Rtype: tuple[int, str, float, str]\n"
     ":Raises TypeError: If *star* is not a string or a keyword is supplied.\n"
     ":Raises ValueError: If *star* contains NUL or exceeds the UTF-8 byte\n"

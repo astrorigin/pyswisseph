@@ -3,7 +3,7 @@ Fixed stars and Galactic Center
 ===============================
 
 A database of fixed stars is included with Swiss Ephemeris. It contains about
-800 stars, which can be computed with the ``swe_fixstar()`` function. The
+800 stars, which can be computed with the ``swe.fixstar()`` function. The
 precision is about 0.001".
 
 This database was originally based on the star catalogue of Steve Moshier. It

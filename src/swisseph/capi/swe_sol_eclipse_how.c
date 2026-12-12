@@ -23,10 +23,11 @@ PyDoc_STRVAR(
     "    including when the apparent Sun is at or below the horizon. Serr is\n"
     "    libswe's error or warning text. Attr contains 20 floats:\n"
     "\n"
-    "    * 0: fraction of solar diameter covered, magnitude (IMCCE for total\n"
-    "      and annular eclipses).\n"
+    "    * 0: linear magnitude (IMCCE for total or annular eclipses).\n"
+    "      It can exceed 1 in totality.\n"
     "    * 1: ratio of lunar diameter to solar diameter.\n"
-    "    * 2: fraction of solar disc covered, obscuration.\n"
+    "    * 2: native obscuration, normally the fraction covered for partial\n"
+    "      overlap and the disc area ratio for an annular eclipse.\n"
     "    * 3: diameter of the core shadow in km.\n"
     "    * 4: Sun azimuth in degrees from south toward west.\n"
     "    * 5 and 6: true and apparent Sun altitude in degrees.\n"
@@ -46,7 +47,12 @@ PyDoc_STRVAR(
     ":Raises OverflowError: If an argument exceeds its C type range.\n"
     "\n"
     "After checking altitude, libswe may change tidal acceleration and sets\n"
-    "the topocentric observer to geopos, even if a later calculation fails."
+    "the topocentric observer to geopos, even if a later calculation fails.\n\n"
+    ".. rubric:: Known issues\n"
+    "\n"
+    "SWE-016. In totality, attr[2] is the ratio of apparent disc areas\n"
+    "(Moon to Sun), which exceeds 1 for a finite target.\n"
+    "See :ref:`occultation-magnitude` for the formulas and special cases.\n"
 );
 
 static PyObject *

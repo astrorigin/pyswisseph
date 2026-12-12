@@ -22,15 +22,17 @@ three groups:
 2.
 
 :Sweph n°: ``SIDM_BABYL_KUGLER2`` (10)
-:Ayanamhsa: -4°16'
+:Ayanamsha: -4°16'
 :t0: -100
 :Note: Spica at 29°Vir26'
 
 3.
 
 :Sweph n°: ``SIDM_BABYL_KUGLER3`` (11)
-:Ayanamsah: -3°25'
+:Ayanamsha: -3°25'
 :t0: -100
+
+.. libswe-source: G051
 
 .. note::
 
@@ -138,7 +140,7 @@ Sources
 Vettius Valens ayanamsha
 ========================
 
-:Sweph n°: ``SIDM_SIDM_VALENS_MOON`` (42)
+:Sweph n°: ``SIDM_VALENS_MOON`` (42)
 
 The ayanamsha used by Greek astrologers in late antiquity does not have a
 clear-cut definition. However, from extant charts it is known that the

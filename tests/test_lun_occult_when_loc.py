@@ -1,6 +1,7 @@
 # Copyright (c) 2007-2026 Stanislas Marquis <stan@astrorigin.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import math
 import os
 import pickle
 import subprocess
@@ -16,7 +17,17 @@ from swisseph import capi, legacy
 from swisseph.types import LocalOccultationResult
 
 
+DAYLIGHT_CONTACTS = (capi.SE_ECL_VISIBLE | capi.SE_ECL_MAX_VISIBLE |
+                     capi.SE_ECL_1ST_VISIBLE | capi.SE_ECL_4TH_VISIBLE |
+                     capi.SE_ECL_OCC_BEG_DAYLIGHT | capi.SE_ECL_OCC_END_DAYLIGHT)
+DAYLIGHT_TOTAL = (DAYLIGHT_CONTACTS | capi.SE_ECL_TOTAL |
+                  capi.SE_ECL_2ND_VISIBLE | capi.SE_ECL_3RD_VISIBLE)
+
+
 class LunOccultWhenLocTests(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(capi.swe_close)
+
     def test_solar_magnitude_and_saros(self):
         result = swisseph.lun_occult_when_loc(
             2460400, capi.SE_SUN, (-96.8, 32.8, 130),
@@ -76,15 +87,17 @@ class LunOccultWhenLocTests(unittest.TestCase):
             result = fn(2451545, "Star", (0, 0, 0), one_try=True)
             self.assertEqual((result.star_name, result.message), ("Star,abc", "warning"))
 
-    def test_solar_eclipse_and_legacy_clamping(self):
+    def test_solar_eclipse_in_both_directions(self):
         site = (-96.8, 32.8, 130)
-        for backwards in (False, True):
+        for backwards, expected in (
+            (False, DAYLIGHT_TOTAL),
+            (True, DAYLIGHT_CONTACTS | capi.SE_ECL_PARTIAL),
+        ):
             with self.subTest(backwards=backwards):
                 code, name, times, attr, message = capi.swe_lun_occult_when_loc(
                     2460400, capi.SE_SUN, "", capi.SEFLG_MOSEPH, site, int(backwards)
                 )
-                self.assertGreater(code, 0, message)
-                self.assertEqual(name, "")
+                self.assertEqual((code, name, message), (expected, "", ""))
                 self.assertEqual((len(times), len(attr)), (10, 20))
                 self.assertEqual(times[0] < 2460400, backwards)
                 self.assertEqual(
@@ -94,14 +107,12 @@ class LunOccultWhenLocTests(unittest.TestCase):
                     ),
                     (code, times[:7], attr[:11], None, message),
                 )
-                old_code, old_times, old_attr = legacy.lun_occult_when_loc(
+                self.assertEqual(legacy.lun_occult_when_loc(
                     tjdut=2460400, body=legacy.SUN, geopos=site,
                     flags=legacy.FLG_MOSEPH, backwards=int(backwards),
-                )
-                self.assertEqual((old_code, old_times), (code, times))
-                self.assertEqual(old_attr[0], min(attr[0], 1.0))
-                self.assertEqual(old_attr[2], min(attr[2], 1.0))
-                self.assertEqual(old_attr[3:], attr[3:])
+                ), (code, times, attr))
+        # Dallas maximum rounded to a hundredth of a day (Moshier,
+        # libswe 2.10.04). Allow one unit of the rounded reference.
         self.assertAlmostEqual(
             swisseph.lun_occult_when_loc(2460400, capi.SE_SUN, site,
                                          flags=capi.SEFLG_MOSEPH)[1][0],
@@ -150,12 +161,47 @@ class LunOccultWhenLocTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             capi.swe_lun_occult_when_loc(2451545, 0, "x\0y", 4, (0, 0, 0), 0)
 
-    def test_legacy_clamps_simulated_values(self):
-        attr = (1.5, 1.7, 1.2) + (0.0,) * 17
-        with patch.object(capi, "swe_lun_occult_when_loc",
-                          return_value=(1, "", (0.0,) * 10, attr, "")):
-            _, _, result = legacy.lun_occult_when_loc(2451545, 0, (0, 0, 0))
-        self.assertEqual(result[:3], (1.0, 1.7, 1.0))
+    def test_legacy_preserves_native_attributes_around_one(self):
+        # SWE-016: exercise the two historical limits independently.
+        below = math.nextafter(1., 0.)
+        above = math.nextafter(1., math.inf)
+        times = (2451545.,) + (0.,) * 9
+        code = capi.SE_ECL_TOTAL | capi.SE_ECL_VISIBLE
+        for magnitude in (below, 1., above):
+            for obscuration in (below, 1., above):
+                attr = (magnitude, 1.7, obscuration) + (0.25,) * 17
+                with self.subTest(attr=attr[:3]), patch.object(
+                        capi, "swe_lun_occult_when_loc",
+                        return_value=(code, "", times, attr, "")):
+                    result = legacy.lun_occult_when_loc(2451545, 0, (0, 0, 0))
+                    self.assertIs(type(result[2]), tuple)
+                    self.assertEqual(result, (code, times, attr))
+
+    def test_total_events_swe_016(self):
+        # All contacts and maximum visible in daylight. Compare the full
+        # legacy buffers and all retained Python fields with the C API.
+        for body, site, start, day in (
+            # Dallas, 2024-04-08 and Zurich, 2025-09-19 (UT midnight).
+            (capi.SE_SUN, (-96.8, 32.8, 130), 2460400, 2460408.5),
+            (capi.SE_VENUS, (8.55, 47.37, 400), 2460676.5, 2460937.5),
+        ):
+            with self.subTest(body=body):
+                code, name, times, attr, message = capi.swe_lun_occult_when_loc(
+                    start, body, "", capi.SEFLG_MOSEPH, site, 0)
+                self.assertEqual((code, name, message), (DAYLIGHT_TOTAL, "", ""))
+                self.assertEqual((len(times), len(attr)), (10, 20))
+                self.assertLessEqual(day, times[0])
+                self.assertLess(times[0], day + 1)
+                self.assertGreater(attr[0], 1)
+                self.assertGreater(attr[2], 1)
+                self.assertEqual(
+                    swisseph.lun_occult_when_loc(start, body, site,
+                                                 flags=capi.SEFLG_MOSEPH),
+                    (code, times[:7], attr[:11], None, message))
+                self.assertEqual(
+                    legacy.lun_occult_when_loc(start, body, site,
+                                               legacy.FLG_MOSEPH),
+                    (code, times, attr))
 
     def test_star_in_fresh_process(self):
         path = find_ephemeris_path("sefstars.txt", "sepl_18.se1")
@@ -165,7 +211,7 @@ class LunOccultWhenLocTests(unittest.TestCase):
         env["SE_EPHE_PATH"] = str(path)
         script = """
 import swisseph
-from swisseph import capi
+from swisseph import capi, legacy
 
 # Explicit checks: a bare assert is removed when PYTHONOPTIMIZE is
 # inherited from the environment, and the test would prove nothing.
@@ -181,6 +227,19 @@ check(raw[0] == 0 and raw[1] == "Spica,alVir", raw)
 result = swisseph.lun_occult_when_loc(2451545, "Spica", (8, 47, 400), flags=capi.SEFLG_MOSEPH, one_try=True)
 check(result == (raw[0], raw[2][:7], raw[3][:11], raw[1], raw[4]), (raw, result))
 check(result.star_name == raw[1] and result.return_flags == raw[0])
+
+# Spica, New York, 2024-07-14 UT. A point source has no disc area.
+site = (-74, 40, 0)
+code, name, times, attr, message = capi.swe_lun_occult_when_loc(
+    2460400, 0, "Spica", capi.SEFLG_MOSEPH, site, 0)
+expected = (capi.SE_ECL_TOTAL | capi.SE_ECL_VISIBLE | capi.SE_ECL_MAX_VISIBLE |
+            capi.SE_ECL_1ST_VISIBLE | capi.SE_ECL_2ND_VISIBLE)
+check((code, name, message) == (expected, "Spica,alVir", ""), code, name, message)
+check(attr[:3] == (1., 0., 1.), attr)
+check(swisseph.lun_occult_when_loc(2460400, "Spica", site, flags=capi.SEFLG_MOSEPH)
+      == (code, times[:7], attr[:11], name, message))
+check(legacy.lun_occult_when_loc(2460400, "Spica", site, legacy.FLG_MOSEPH)
+      == (code, times, attr))
 """
         subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=60)
 

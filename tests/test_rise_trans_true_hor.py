@@ -79,7 +79,39 @@ class RiseTransTrueHorTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 swisseph.rise_trans_true_hor(1, 0, 1, (0, 0, 0), horizon=horizon)
 
-    def test_legacy_topo_before_error(self):
+    def test_swe_025_horizon_above_the_path(self):
+        self.addCleanup(capi.swe_close)
+        # SWE-025: -2 also covers a horizon height that the body does not
+        # reach. 2025-12-21, 60N: the Sun's upper culmination, 90 - lat +
+        # dec, is about 6.6 deg (declination at noon, Moshier); refraction
+        # adds under 0.2 deg at that height. A 10-degree horizon is out of
+        # reach, a 0-degree horizon is crossed.
+        jd, site = 2461030.5, (10.0, 60.0, 0.0)
+        flags = capi.SEFLG_MOSEPH | capi.SEFLG_EQUATORIAL
+        status, sun, diagnostic = capi.swe_calc_ut(jd + 0.5, capi.SE_SUN, flags)
+        self.assertEqual((status, diagnostic), (flags, ""))
+        dec = sun[1]
+        self.assertLess(90 - site[1] + dec, 10 - 1, dec)
+        self.assertGreater(90 - site[1] + dec, 0 + 1, dec)
+        message = "rise or set not found for planet 0"
+        raw = capi.swe_rise_trans_true_hor(jd, capi.SE_SUN, None,
+                                           capi.SEFLG_MOSEPH,
+                                           capi.SE_CALC_RISE, site, 0, 0, 10.0)
+        self.assertEqual(raw, (-2, None, 0.0, message))
+        self.assertEqual(swisseph.rise_trans_true_hor(
+            jd, capi.SE_SUN, capi.SE_CALC_RISE, site, horizon=10.0,
+            flags=capi.SEFLG_MOSEPH), (-2, 0.0, None, message))
+        self.assertEqual(legacy.rise_trans_true_hor(
+            jd, legacy.SUN, legacy.CALC_RISE, site, horhgt=10.0,
+            flags=legacy.FLG_MOSEPH), (-2, (0.0,) * 10))
+        code, name, time, text = capi.swe_rise_trans_true_hor(
+            jd, capi.SE_SUN, None, capi.SEFLG_MOSEPH, capi.SE_CALC_RISE,
+            site, 0, 0, 0.0)
+        self.assertEqual((code, name, text), (0, None, ""))
+        self.assertGreater(time, jd)
+        self.assertLess(time, jd + 1)
+
+    def test_swe_029_legacy_preserves_observer_on_altitude_error(self):
         script = '''
 from swisseph import capi, legacy
 
@@ -91,17 +123,19 @@ def check(condition, *info):
 
 jd, site = 2451545.0, (8.55, 47.37, 25001)
 flags = capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR
+capi.swe_set_ephe_path(None)
 capi.swe_set_topo(-70, -30, 0)
-before = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
+before = capi.swe_calc_ut(jd, capi.SE_MOON, flags)
 try:
     legacy.rise_trans_true_hor(jd, legacy.SUN, legacy.CALC_RISE, site, flags=flags)
-except legacy.Error:
-    pass
+except legacy.Error as exc:
+    check(str(exc) == "swisseph.rise_trans_true_hor: location for swe_rise_trans() "
+          "must be between -500 and 25000 m above sea", exc)
 else:
     raise AssertionError("expected altitude error")
-after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1]
-capi.swe_set_topo(*site)
-check(before != after and after == capi.swe_calc_ut(jd, capi.SE_MOON, flags)[1])
+after = capi.swe_calc_ut(jd, capi.SE_MOON, flags)
+check((before[0], before[2]) == (flags, ""), before)
+check(after == before, before, after)
 '''
         subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
 

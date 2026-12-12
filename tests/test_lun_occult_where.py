@@ -17,6 +17,9 @@ from swisseph.types import OccultationLocation
 
 
 class LunOccultWhereTests(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(capi.swe_close)
+
     def test_named_location(self):
         fn = swisseph.lun_occult_where
         self.assertIs(get_type_hints(fn)["return"], OccultationLocation)
@@ -43,30 +46,46 @@ class LunOccultWhereTests(unittest.TestCase):
             result = fn(2451545, "Star")
             self.assertEqual((result.star_name, result.message), ("Star,abc", "warning"))
 
-    def test_solar_eclipse_and_no_event(self):
-        for jd, expected_event in ((2460409.262, True), (2451545.0, False)):
-            with self.subTest(jd=jd):
+    def test_native_attributes_swe_016(self):
+        central = capi.SE_ECL_CENTRAL
+        total = central | capi.SE_ECL_TOTAL
+        for jd, body, expected, diagnostic in (
+            (2460409.262, capi.SE_SUN, total, ""),
+            (2460027.938821, capi.SE_VENUS, total, ""),
+            (2460232.250, capi.SE_SUN, central | capi.SE_ECL_ANNULAR, ""),
+            (2451580.034, capi.SE_SUN,
+             capi.SE_ECL_NONCENTRAL | capi.SE_ECL_PARTIAL, ""),
+            (2451545.0, capi.SE_SUN, 0, "no solar eclipse at tjd = 2451545.000000"),
+        ):
+            with self.subTest(jd=jd, body=body):
                 code, name, position, attr, message = capi.swe_lun_occult_where(
-                    jd, capi.SE_SUN, "", capi.SEFLG_MOSEPH
+                    jd, body, "", capi.SEFLG_MOSEPH
                 )
-                self.assertEqual(code > 0, expected_event)
-                self.assertEqual(name, "")
+                self.assertEqual((code, name, message), (expected, "", diagnostic))
                 self.assertEqual((len(position), len(attr)), (10, 20))
                 self.assertEqual(position[2:], (0.0,) * 8)
-                self.assertTrue(all(isinstance(x, float) for x in position + attr))
+                for value in position + attr:
+                    self.assertIs(type(value), float)
                 self.assertEqual(swisseph.lun_occult_where(
-                    tjd_ut=jd, body=capi.SE_SUN, flags=capi.SEFLG_MOSEPH
+                    tjd_ut=jd, body=body, flags=capi.SEFLG_MOSEPH
                 ), (code, position[:2], attr[:11], None, message))
                 self.assertEqual(legacy.lun_occult_where(
-                    tjdut=jd, body=legacy.SUN, flags=legacy.FLG_MOSEPH
+                    tjdut=jd, body=body, flags=legacy.FLG_MOSEPH
                 ), (code, position, attr))
-                if expected_event:
-                    self.assertTrue(code & capi.SE_ECL_TOTAL)
-                    self.assertAlmostEqual(position[0], -104.2, delta=0.1)
-                    self.assertAlmostEqual(position[1], 25.26, delta=0.1)
-                    self.assertGreater(attr[2], 1)  # Legacy must not clamp it.
+                if expected == total:
+                    self.assertGreater(attr[0], 1)
+                    self.assertGreater(attr[2], 1)
+                    if body == capi.SE_SUN:
+                        # Approximate central position at the rounded UT.
+                        self.assertAlmostEqual(position[0], -104.2, delta=0.1)
+                        self.assertAlmostEqual(position[1], 25.26, delta=0.1)
+                elif expected:
+                    for value in (attr[0], attr[2]):
+                        self.assertGreater(value, 0)
+                        self.assertLess(value, 1)
                 else:
-                    self.assertTrue(message)
+                    self.assertLess(attr[0], 0)
+                    self.assertEqual(attr[2], 1.)
 
     def test_failure_and_outputs(self):
         raw = capi.swe_lun_occult_where(2451545, 999999, "", capi.SEFLG_MOSEPH)

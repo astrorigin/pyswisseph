@@ -67,6 +67,35 @@ class HousesExTests(unittest.TestCase):
                     self.assertEqual(extended.ascmc.sunshine_solar_declination,
                                      degrees[2][9])
 
+    def test_sidereal_house_codes_and_native_slots(self):
+        """SWE-028: preserve the requested code and native array contents."""
+        self.addCleanup(capi.swe_close)
+        capi.swe_set_ephe_path(None)
+        site = (2451545.0, 47.0, 8.0)
+        for projection in (0, capi.SE_SIDBIT_ECL_T0, capi.SE_SIDBIT_SSY_PLANE):
+            capi.swe_set_sid_mode(capi.SE_SIDM_LAHIRI | projection, 0, 0)
+            for unit in (0, capi.SEFLG_RADIANS):
+                flags = capi.SEFLG_SIDEREAL | unit
+                for code in ("N", "n", "W", "P", "I", "i"):
+                    with self.subTest(projection=projection, flags=flags, code=code):
+                        args = (site[0], flags, *site[1:], ord(code))
+                        raw = capi.swe_houses_ex2(*args)
+                        status, cusps, angles, speeds, rates, message = raw
+                        self.assertEqual((status, message), (0, ""))
+                        self.assertEqual(tuple(map(len, raw[1:5])), (13, 10, 13, 10))
+                        self.assertEqual(capi.swe_houses_ex(*args), raw[:3])
+                        plain = swisseph.houses_ex(*site, code, flags)
+                        full = swisseph.houses_ex2(*site, code, flags)
+                        self.assertEqual(plain, (0, cusps[1:], angles))
+                        self.assertEqual(full, (*plain, speeds[1:], rates[:8], ""))
+                        for result in (plain, full):
+                            self.assertEqual(result.ascmc.reserved_8, angles[8])
+                            self.assertEqual(result.ascmc.sunshine_solar_declination, angles[9])
+                        old = (*site, code.encode("ascii"), flags)
+                        self.assertEqual(legacy.houses_ex(*old), (cusps[1:], angles[:8]))
+                        self.assertEqual(legacy.houses_ex2(*old),
+                                         (cusps[1:], angles[:8], speeds[1:], rates[:8]))
+
     def test_sidereal_fresh_process(self):
         script = """
 from swisseph import capi

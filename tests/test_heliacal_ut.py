@@ -82,7 +82,10 @@ class HeliacalUtTests(unittest.TestCase):
             ("Venus", 1, 0), ("Venus", 2, 0), ("Venus", 3, 0),
             ("Venus", 4, 0), ("Venus", 1, capi.SE_HELFLAG_NO_DETAILS),
             ("Venus", 1, capi.SE_HELFLAG_AVKIND_MIN7),
+            ("Moon", 3, 0), ("Moon", 4, 0),
             ("Moon", 3, capi.SE_HELFLAG_NO_DETAILS),
+            ("Moon", 4, capi.SE_HELFLAG_NO_DETAILS),
+            ("Moon", 4, capi.SE_HELFLAG_AVKIND_VR | capi.SE_HELFLAG_NO_DETAILS),
             ("Moon", 4, capi.SE_HELFLAG_AVKIND_VR),
         )
         for body, event, method in cases:
@@ -104,6 +107,24 @@ class HeliacalUtTests(unittest.TestCase):
                 elif body == "Venus":
                     self.assertLessEqual(dates.primary_julian_day, dates.optimum_julian_day)
                     self.assertLessEqual(dates.optimum_julian_day, dates.end_julian_day)
+
+    def test_no_details_preserves_lunar_dates_and_flag(self):
+        # SWE-015: accept both the current lunar window and a backend
+        # returning a single estimate. Do not derive either from the other.
+        jd, site = 2452275.5, (121.34, 43.57, 100.)
+        flags = capi.SEFLG_SWIEPH | capi.SE_HELFLAG_NO_DETAILS
+        args = (jd, site, (0.,) * 4, (0.,) * 6, "Moon", capi.SE_EVENING_FIRST, flags)
+        for dates in ((jd + 1, jd + 1.1, jd + 1.2), (jd + 1.05, 0., 0.)):
+            with self.subTest(dates=dates):
+                raw = (0, dates + (0.,) * 47, (1.,) * 4, (2.,) * 6, "warning")
+                with patch.object(capi, "swe_heliacal_ut", return_value=raw) as call:
+                    result = swisseph.heliacal_ut(
+                        jd, site, "Moon", capi.SE_EVENING_FIRST, flags=flags)
+                    call.assert_called_once_with(*args)
+                    self.assertEqual(result, (0, dates, *raw[2:]))
+                    call.reset_mock()
+                    self.assertEqual(legacy.heliacal_ut(*args), dates)
+                    call.assert_called_once_with(*args)
 
     def test_negative_two_is_preserved(self):
         result = (-2, (2451545., capi.TJD_INVALID, 0.) + (0.,) * 47, (2.0,) * 4, (3.0,) * 6, "no event")

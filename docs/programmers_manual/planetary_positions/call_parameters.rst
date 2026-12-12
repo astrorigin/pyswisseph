@@ -19,11 +19,17 @@ nodes and apogees. They are defined as follows:
 
 .. autofunction:: swisseph.calc
 
-``calc_pctr()`` calculates planetocentric positions of planets, i. e. positions
-as observed from some different planet, e.g. Jupiter-centric ephemerides. The
-function can actually calculate any object as observed from any other object,
-e.g. also the position of some asteroid as observed from another asteroid or
-from a planetary moon. The function declaration is as follows:
+.. libswe-source: P010 SWE-018
+
+``calc_pctr()`` calculates the position of a target
+relative to a specified body. For example, to obtain the Cartesian position
+of Mars relative to Jupiter at J2000 TT, use::
+
+    import swisseph as swe
+    from swisseph import constants as c
+
+    result = swe.calc_pctr(2451545.0, c.SE_MARS, c.SE_JUPITER,
+                           c.SEFLG_SWIEPH | c.SEFLG_XYZ)
 
 .. autofunction:: swisseph.calc_pctr
 

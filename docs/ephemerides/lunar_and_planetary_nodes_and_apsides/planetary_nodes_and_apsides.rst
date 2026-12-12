@@ -1,5 +1,5 @@
 ===========================
-Planetray nodes and apsides
+Planetary Nodes and Apsides
 ===========================
 
 Differences between the Swiss Ephemeris and other ephemerides of the osculation
@@ -176,7 +176,7 @@ assumption makes it obvious that it would be misleading to call such nodes or
 apsides "true". It is more appropriate to call them "osculating". Osculating
 nodes and apsides are "true" only at the precise moments, when the body passes
 through them, but for the times in between, they are a mere mathematical
-construct, nothing to do with the natre of an orbit.
+construct, nothing to do with the nature of an orbit.
 
 We tried to solve the problem by interpolating between actual passages of the
 planets through their nodes and apsides. However, this method works only well
@@ -226,10 +226,10 @@ The best choice of method will probably be:
 - For Pluto and transjovian asteroids: osculating nodes/apsides from a
   barycentric ellipse.
 
-The modes of the Swiss Ephemeris function swe_nod_aps()
+The modes of the Swiss Ephemeris function swe.nod_aps()
 =======================================================
 
-The function swe_nod_aps() can be run in the following modes:
+The function swe.nod_aps() can be run in the following modes:
 
 1. Mean positions are given for nodes and apsides of Sun, Moon, Earth, and the
    planets up to Neptune. Osculating positions are given with Pluto and all

@@ -25,7 +25,7 @@ PyDoc_STRVAR(
     ":Param int ifltype: Eclipse type and centrality mask, or zero for any\n"
     "    type. Bits include ``SE_ECL_TOTAL``, ``SE_ECL_PARTIAL``,\n"
     "    ``SE_ECL_ANNULAR``, ``SE_ECL_ANNULAR_TOTAL``, ``SE_ECL_CENTRAL``\n"
-    "    and ``SE_ECL_NONCENTRAL``. Libswe rejects impossible combinations.\n"
+    "    and ``SE_ECL_NONCENTRAL``. CAPI passes the mask unchanged.\n"
     ":Param int backward: Bit 0 selects backward search. Combine with\n"
     "    ``SE_ECL_ONE_TRY`` to examine only one conjunction. Libswe reads\n"
     "    that bit here rather than in ifl.\n"
@@ -55,12 +55,13 @@ PyDoc_STRVAR(
     "\n"
     ".. rubric:: Known issues\n"
     "\n"
-    "SWE-005. Libswe can broaden an explicit centrality filter. Inspect the\n"
-    "returned flags to determine the centrality found.\n"
+    "SWE-005. Libswe 2.10.04 can broaden an explicit centrality filter.\n"
+    "CAPI returns the actual event flags without a Python warning.\n"
     "\n"
-    "SWE-020. Centrality bits alone, or for bodies other than the Sun,\n"
-    "annular types with centrality bits, make libswe scan to the end of\n"
-    "the ephemeris and return -1 with a date range message.\n"
+    "SWE-020. In libswe 2.10.04 centrality alone can exhaust the ephemeris.\n"
+    "For non-solar targets an annular-only selection can fail immediately,\n"
+    "exhaust the ephemeris or silently select another type. One-try mode\n"
+    "limits the search to one conjunction.\n"
 );
 
 static PyObject *

@@ -35,6 +35,7 @@ additional material for the Python API.
     sidereal_time_ascendant_mc_houses_vertex/index
     delta_t
     programmers_manual/index
+    appendix/index
 
 
 Indices and tables

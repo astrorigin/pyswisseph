@@ -104,6 +104,25 @@ name and diagnostic remain unpackable in the original order; its exact type
 and representation have changed. The sector is a one-based fractional
 position, not a Python cusp-array index.
 
+For fixed stars, both Python and legacy now pass the same placeholder
+body number (``-1``) to the Gauquelin and occultation functions as they
+do for rise and set. In libswe 2.10.04 a missing rise or set in
+``gauquelin_sector()`` can therefore produce a diagnostic mentioning
+``planet -1`` instead of ``planet 0``. The star name selects the target.
+
+For methods 2 through 5, :func:`swisseph.gauquelin_sector` now raises
+``ValueError`` before calling libswe if the altitude is non-finite or
+outside the inclusive range of −500 to 25 000 meters. Previously an
+out-of-range altitude could produce a sector or raise
+:class:`swisseph.SwissEphemerisError` depending on the search algorithm.
+
+Legacy now applies the same altitude limits to ``gauquelin_sector()``
+methods 2 through 5, ``rise_trans()`` and ``rise_trans_true_hor()``.
+Invalid heights raise ``legacy.Error`` before the observer can change,
+even with ``FLG_TOPOCTR``. Historically some searches succeeded and
+even a rejected call could replace the observer. Methods 0 and 1 keep
+their previous behaviour. CAPI retains the native check (SWE-029).
+
 :func:`swisseph.house_pos` returns a
 :class:`swisseph.types.HousePositionResult`. Its position and diagnostic
 remain unpackable in the original order; its exact type and representation
@@ -167,7 +186,16 @@ order. Its exact type and representation have changed.
 :func:`swisseph.lun_occult_when_glob` returns a
 :class:`swisseph.types.GlobalOccultationResult`. Its flags, times, star
 name and diagnostic remain unpackable in the original order. Its exact
-type and representation have changed.
+type and representation have changed. A ``RuntimeWarning`` now signals
+an event of the opposite centrality to the one requested, including
+in one-try mode (SWE-005). The search does not retry automatically.
+
+For this function, centrality alone now selects all compatible event
+types. Requesting exclusively annular or hybrid events for a non-solar
+target raises ``ValueError`` before the search. Previously this could
+raise :class:`swisseph.SwissEphemerisError`, return an unrelated event
+or exhaust the ephemeris (SWE-020). CAPI and legacy still forward the
+original mask.
 
 :func:`swisseph.sol_eclipse_where` returns a
 :class:`swisseph.types.SolarEclipseLocation`. Its flags, geographic values,
@@ -250,6 +278,12 @@ type and representation have changed.
 Its flags, coordinates and diagnostic remain unpackable in the original
 order. Its exact type and representation have changed.
 
+If you passed ``SEFLG_XYZ | SEFLG_RADIANS`` to :func:`swisseph.calc_pctr`,
+remove ``SEFLG_RADIANS`` for Cartesian output or ``SEFLG_XYZ`` for polar
+angles in radians. Combining them now raises :exc:`ValueError` because
+libswe scales only some Cartesian components. CAPI and legacy still
+return the native values.
+
 Ordinary planet, fixed-star and node or apsis vectors use
 :class:`~swisseph.types.SphericalCoordinates`,
 :class:`~swisseph.types.EquatorialCoordinates` or
@@ -287,8 +321,9 @@ return a :class:`swisseph.types.RiseTransitResult`. Its status, time,
 star name and message remain unpackable in the original order. Its exact
 type and representation have changed; status -2 still indicates that no
 rise or set was found. In both interfaces, twilight bits no longer apply
-the solar twilight horizon to a fixed star (SWE-022). The libswe message
-for a star that never rises or sets names planet -1 instead of 0. The
+the solar twilight horizon to a fixed star (SWE-022). When libswe finds
+no requested rise or set for a star, its message names planet -1
+instead of 0. The
 Python functions raise ``ValueError`` for an ``event`` that selects several
 events or combines a meridian transit with a rise or set option such as
 ``SE_BIT_HINDU_RISING``: libswe does not define these masks, and a transit
@@ -351,6 +386,22 @@ Use ``swisseph`` for new Python code. Existing code can import
 ``from swisseph import legacy as swe`` to use the compatibility interface.
 Use ``swisseph.capi`` if you need the positional calls and raw return
 codes of the native interface.
+
+The legacy interface keeps the historical calling conventions and
+return shapes. Bug fixes can change individual results. For example,
+``legacy.utc_time_zone()`` now preserves seconds for whole-minute
+offsets within ±24 hours with ordinary clock fields, including leap
+seconds. Subtracting 2.05 hours from noon gives exactly 09:57:00.
+The ``minutes`` and ``seconds`` keywords and plain six-item tuple remain
+available. Use ``capi.swe_utc_time_zone()`` for native rounding (SWE-006).
+
+Another correction affects ``legacy.lun_occult_when_loc()``.
+The historical wrapper capped magnitude (``attr[0]``) and obscuration
+(``attr[2]``) at 1. Both now retain the values from libswe, as in
+``legacy.lun_occult_where()``. If you display the percentage of a
+finite disc covered, use 100% for a total occultation. Multiplying the
+native area ratio by 100 can give a much larger number.
+See :ref:`occultation-magnitude`.
 
 The published Pyswisseph distribution version follows the historical
 scheme of the library version plus a wrapper release counter, such as

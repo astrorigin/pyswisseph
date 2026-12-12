@@ -5,7 +5,9 @@ import subprocess
 import sys
 import unittest
 
-from swisseph import legacy
+from unittest.mock import patch
+
+from swisseph import capi, legacy
 
 
 class LegacyGauquelinSectorTests(unittest.TestCase):
@@ -23,6 +25,62 @@ class LegacyGauquelinSectorTests(unittest.TestCase):
             flags=legacy.FLG_MOSEPH,
         )
         self.assertTrue(1 <= result < 37)
+
+    def test_swe_029_rejects_before_native_dispatch(self):
+        calls = [(legacy.rise_trans, legacy.CALC_RISE),
+                 (legacy.rise_trans_true_hor, legacy.CALC_SET)]
+        calls.extend((legacy.gauquelin_sector, method) for method in range(2, 6))
+        for function, mode in calls:
+            name = function.__name__
+            for lat in (63, 64, 65, 66):
+                for height in (-501, 25001, float("nan"), float("inf"), -float("inf")):
+                    for topo in (0, legacy.FLG_TOPOCTR):
+                        with self.subTest(name=name, mode=mode, lat=lat, height=height, topo=topo):
+                            with patch.object(capi, "swe_set_topo") as setter, patch.object(
+                                capi, "swe_" + name
+                            ) as native, self.assertRaises(legacy.Error) as caught:
+                                function(2460919.5, legacy.SUN, mode, (10, lat, height),
+                                         flags=legacy.FLG_MOSEPH | topo)
+                            setter.assert_not_called()
+                            native.assert_not_called()
+                            self.assertEqual(str(caught.exception),
+                                f"swisseph.{name}: location for swe_rise_trans() "
+                                "must be between -500 and 25000 m above sea")
+
+    def test_swe_029_boundaries_and_geometric_methods(self):
+        self.addCleanup(capi.swe_close)
+        capi.swe_set_ephe_path(None)
+        jd, flags = 2460919.5, legacy.FLG_MOSEPH
+        for lat in (63, 64, 65, 66):
+            for height in (-501, -500, 25000, 25001):
+                site = (10, lat, height)
+                outside = height in (-501, 25001)
+                for method in range(2 if outside else 6):
+                    with self.subTest(lat=lat, height=height, method=method):
+                        raw = capi.swe_gauquelin_sector(
+                            jd, legacy.SUN, None, flags, method, site, 0, 15)
+                        self.assertEqual((raw[0], raw[1], raw[3]), (0, None, ""))
+                        self.assertEqual(legacy.gauquelin_sector(
+                            jd, legacy.SUN, method, site, 0, 15, flags), raw[2])
+                if outside:
+                    continue
+                for function in (legacy.rise_trans, legacy.rise_trans_true_hor):
+                    with self.subTest(lat=lat, height=height, name=function.__name__):
+                        args = (jd, legacy.SUN, None, flags, legacy.CALC_RISE, site, 0, 15)
+                        if function is legacy.rise_trans:
+                            raw = capi.swe_rise_trans(*args)
+                        else:
+                            raw = capi.swe_rise_trans_true_hor(*args, 0)
+                        self.assertEqual((raw[0], raw[1], raw[3]), (0, None, ""))
+                        self.assertEqual(function(jd, legacy.SUN, legacy.CALC_RISE,
+                                                  site, 0, 15, flags=flags),
+                                         (0, (raw[2],) + (0.0,) * 9))
+
+    def test_swe_029_unknown_method_keeps_native_error(self):
+        with self.assertRaises(legacy.Error) as caught:
+            legacy.gauquelin_sector(2451545.0, legacy.SUN, 6, (0, 0, 25001),
+                                    flags=legacy.FLG_MOSEPH)
+        self.assertEqual(str(caught.exception), "swisseph.gauquelin_sector: invalid method: 6")
 
     def test_invalid_method(self):
         with self.assertRaisesRegex(legacy.Error, "swisseph.gauquelin_sector: invalid method: 6"):

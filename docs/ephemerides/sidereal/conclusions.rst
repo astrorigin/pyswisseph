@@ -31,7 +31,7 @@ manifold variations:
    galactic nodes (= intersection points of the galactic equator with the ecliptic).
 
 
-No. 1) is historically the oldest one, but we are not sure about its precise
+The first one is historically the oldest one, but we are not sure about its precise
 astronomical definition. It could have been Aldebaran at 15 Taurus and Antares
 at 15 Scorpio.
 

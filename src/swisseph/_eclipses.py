@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import SupportsIndex
 import operator as _operator
+import warnings as _warnings
 
 from . import capi as _capi
 from . import constants
@@ -15,6 +16,7 @@ from . import types
 from .types import FloatLike
 from ._errors import SwissEphemerisError
 from ._validation import (
+    _STAR_BODY_PLACEHOLDER,
     _check_geopos,
     _finite_float,
     _float_items,
@@ -231,9 +233,10 @@ def lun_occult_when_glob(
     :Param int eclipse_type: Keyword-only combination of ``SE_ECL_TOTAL``,
         ``SE_ECL_PARTIAL``, ``SE_ECL_ANNULAR``, ``SE_ECL_ANNULAR_TOTAL``,
         ``SE_ECL_CENTRAL`` and ``SE_ECL_NONCENTRAL``. Zero searches any
-        type. Libswe reports incompatible combinations, and may add
-        centrality bits to the requested mask. Check the result flags
-        for the centrality of the event found.
+        type. Centrality alone selects all compatible types for the target.
+        Only solar eclipses can be annular or hybrid (annular-total).
+        Libswe may broaden the requested centrality filter.
+        Check the returned flags before using the event.
     :Param bool backwards: Keyword-only direction, False forward by default.
     :Param bool one_try: Keyword-only choice to examine a single
         conjunction, default False. Libswe receives ``SE_ECL_ONE_TRY`` in
@@ -245,13 +248,17 @@ def lun_occult_when_glob(
         flags in one-try mode, the first entry is a retry value.
         Star_name is the resolved name or None for a numbered body.
     :Rtype: swisseph.types.GlobalOccultationResult
+    :Warns RuntimeWarning: If exactly one of ``SE_ECL_CENTRAL`` and
+        ``SE_ECL_NONCENTRAL`` was requested and the event has the opposite
+        centrality. This also applies with ``one_try=True``.
     :Raises SwissEphemerisError: If libswe returns a negative code. The
         exception preserves the status, dates in ``xx``, returned name in
         ``star``, and message in ``serr``.
     :Raises TypeError: If an argument has an incompatible type, or backwards
         or one_try is not a bool.
     :Raises ValueError: If tjd_start is non-finite, body is an empty star
-        name, or eclipse_type contains unrecognized bits.
+        name, eclipse_type contains unrecognized bits, or only annular
+        or hybrid types are requested for a non-solar target (SWE-020).
     :Raises ValueError: If a numbered body is the Moon, including the
         remapped identifiers 9100 through 9199 (SWE-017).
     :Raises OverflowError: If a numeric argument exceeds its C type range.
@@ -261,27 +268,40 @@ def lun_occult_when_glob(
 
     .. rubric:: Known issues
 
-    SWE-005. Libswe can broaden an explicit centrality filter. Inspect the
-    returned flags to determine the centrality found.
+    SWE-005. Libswe 2.10.04 can return an event of the opposite centrality.
+    The wrapper preserves the event and native diagnostic without retrying.
 
-    SWE-020. Centrality bits alone, or for bodies other than the Sun,
-    annular types with centrality bits, make libswe 2.10.04 scan to the
-    end of the ephemeris and raise SwissEphemerisError with a date range
-    message. Include SE_ECL_TOTAL or SE_ECL_PARTIAL, or pass zero.
+    SWE-020. The Python API expands centrality-only masks before calling
+    libswe to avoid a search to the end of the ephemeris in 2.10.04.
     """
     tjd_start = _finite_float(tjd_start, "tjd_start")
     if isinstance(body, str):
         if not body:
             raise ValueError("body must not be an empty star name")
-        ipl, star = 0, body
+        ipl, star = _STAR_BODY_PLACEHOLDER, body
     else:
         ipl, star = _operator.index(body), ""
     eclipse_type = _operator.index(eclipse_type)
-    allowed = (constants.SE_ECL_TOTAL | constants.SE_ECL_PARTIAL |
-               constants.SE_ECL_ANNULAR | constants.SE_ECL_ANNULAR_TOTAL |
-               constants.SE_ECL_CENTRAL | constants.SE_ECL_NONCENTRAL)
+    central, noncentral = constants.SE_ECL_CENTRAL, constants.SE_ECL_NONCENTRAL
+    annular = constants.SE_ECL_ANNULAR | constants.SE_ECL_ANNULAR_TOTAL
+    ordinary = constants.SE_ECL_TOTAL | constants.SE_ECL_PARTIAL
+    allowed = ordinary | annular | central | noncentral
     if eclipse_type < 0 or eclipse_type & ~allowed:
         raise ValueError("eclipse_type contains unrecognized bits")
+    # Libswe maps negative numeric IDs to the Sun, even when the name
+    # actually selects a star. Keep that distinction here (SWE-020).
+    solar = not star and ipl <= constants.SE_SUN
+    if not solar and eclipse_type & annular and not eclipse_type & ordinary:
+        raise ValueError("annular and hybrid occultations require the Sun")
+    if eclipse_type and not eclipse_type & (ordinary | annular):
+        # Match libswe 3's centrality defaults, preserving the requested bits.
+        eclipse_type |= constants.SE_ECL_TOTAL
+        if eclipse_type & noncentral:
+            eclipse_type |= constants.SE_ECL_PARTIAL
+        if solar:
+            eclipse_type |= constants.SE_ECL_ANNULAR
+            if eclipse_type & central:
+                eclipse_type |= constants.SE_ECL_ANNULAR_TOTAL
     if not isinstance(backwards, bool) or not isinstance(one_try, bool):
         raise TypeError("backwards and one_try must be bools")
     direction = int(backwards) | (constants.SE_ECL_ONE_TRY if one_try else 0)
@@ -293,6 +313,17 @@ def lun_occult_when_glob(
         error = SwissEphemerisError("lun_occult_when_glob", code, times, message)
         error.star = resolved_star
         raise error
+    # SWE-005: diagnose the actual event, independent of the libswe version.
+    requested = eclipse_type & (central | noncentral)
+    found = code & (central | noncentral)
+    if (requested, found) in ((central, noncentral), (noncentral, central)):
+        wanted = "central" if requested == central else "noncentral"
+        actual = "central" if found == central else "noncentral"
+        _warnings.warn(
+            f"lun_occult_when_glob() requested a {wanted} event but libswe "
+            f"returned a {actual} event (SWE-005)",
+            RuntimeWarning, stacklevel=2,
+        )
     return types.GlobalOccultationResult(
         code, types.GlobalOccultationTimes(*times[:8]), resolved_star, message,
     )
@@ -340,6 +371,8 @@ def lun_occult_when_loc(
         contains eleven values from the 20-slot buffer, with NASA
         magnitude and Saros populated only for the Sun. Star_name is
         the resolved name or None for a numbered body.
+        Linear magnitude and obscuration can both exceed 1 in totality.
+        See :ref:`occultation-magnitude` (SWE-016).
     :Rtype: swisseph.types.LocalOccultationResult
     :Raises SwissEphemerisError: If libswe returns a negative status. The
         exception preserves the status, dates in ``xx``, attributes in
@@ -361,7 +394,7 @@ def lun_occult_when_loc(
     if isinstance(body, str):
         if not body:
             raise ValueError("body must not be an empty star name")
-        ipl, star = 0, body
+        ipl, star = _STAR_BODY_PLACEHOLDER, body
     else:
         ipl, star = _operator.index(body), ""
     geopos = _eclipse_geopos(geopos)
@@ -408,9 +441,9 @@ def lun_occult_where(
         :class:`swisseph.types.OccultationAttributes` keeps eleven slots
         from the 20-slot buffer. Star_name is the resolved name or None.
 
-        Check the event flags before interpreting the attributes. With
-        zero flags, libswe can return an obscuration of 1.0 as a
-        placeholder (SWE-016).
+        Linear magnitude and obscuration can both exceed 1 in totality.
+        With zero flags, obscuration can be 1 even without overlap.
+        See :ref:`occultation-magnitude` (SWE-016).
     :Rtype: swisseph.types.OccultationLocation
     :Raises SwissEphemerisError: If libswe returns a negative code. The
         exception preserves the position in ``xx``, attributes in
@@ -429,7 +462,7 @@ def lun_occult_where(
     if isinstance(body, str):
         if not body:
             raise ValueError("body must not be an empty star name")
-        ipl, star = 0, body
+        ipl, star = _STAR_BODY_PLACEHOLDER, body
     else:
         ipl, star = _operator.index(body), ""
     code, star_out, geopos, attributes, message = _capi.swe_lun_occult_where(
@@ -471,6 +504,8 @@ def sol_eclipse_how(
         :class:`swisseph.types.SolarEclipseAttributes` keeps eleven values
         from the 20-slot CAPI buffer, including horizontal coordinates
         and separation when flags are zero.
+        Linear magnitude and obscuration can both exceed 1 in totality.
+        See :ref:`occultation-magnitude` (SWE-016).
     :Rtype: swisseph.types.SolarEclipseCircumstances
     :Raises SwissEphemerisError: If libswe returns a negative code. The
         exception preserves all attributes in ``xx``, the code in
@@ -601,6 +636,8 @@ def sol_eclipse_when_loc(
         fall at sunrise or sunset.
         :class:`swisseph.types.SolarEclipseAttributes` contains eleven
         values at that maximum from the 20-slot CAPI buffer.
+        Linear magnitude and obscuration can both exceed 1 in totality.
+        See :ref:`occultation-magnitude` (SWE-016).
     :Rtype: swisseph.types.LocalSolarEclipseResult
     :Raises SwissEphemerisError: If libswe returns a negative code. The
         exception retains the code, times in ``xx``, attributes in
@@ -649,9 +686,9 @@ def sol_eclipse_where(
         :class:`swisseph.types.SolarEclipseAttributes` contains eleven
         values from the 20-slot CAPI buffer at that position and time.
 
-        Check the event flags before interpreting the attributes. With
-        zero flags, libswe can return an obscuration of 1.0 as a
-        placeholder (SWE-016).
+        Linear magnitude and obscuration can both exceed 1 in totality.
+        With zero flags, obscuration can be 1 even without overlap.
+        See :ref:`occultation-magnitude` (SWE-016).
     :Rtype: swisseph.types.SolarEclipseLocation
     :Raises SwissEphemerisError: If libswe returns a negative code. The
         exception preserves the position in ``xx``, attributes in

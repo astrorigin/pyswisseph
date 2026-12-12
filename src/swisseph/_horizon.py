@@ -15,6 +15,7 @@ from . import types
 from .types import FloatLike
 from ._errors import SwissEphemerisError
 from ._validation import (
+    _STAR_BODY_PLACEHOLDER,
     _check_geopos,
     _finite_float,
     _float_items,
@@ -362,9 +363,11 @@ def refrac_extended(
     altitudes. If the dip is NaN, the true-to-apparent branch can apply
     refraction while the apparent-to-true branch returns the input.
 
-    SWE-012. At apparent altitude equal to the dip, libswe returns the
-    converted scalar but reports unchanged altitudes and zero correction
-    in the detail buffer.
+    SWE-012. With ``SE_APP_TO_TRUE``, use ``converted_altitude`` for the
+    true altitude, including when the apparent altitude equals the
+    horizon dip. At equality, libswe can repeat the input in both
+    detail altitudes and report zero correction even when it converts
+    the scalar. The wrapper preserves the native details.
     """
     altitude, observer_altitude, pressure, temperature, lapse_rate = [
         _finite_float(value, name)
@@ -446,13 +449,17 @@ def rise_trans(
     :Param float temperature: Keyword-only finite atmospheric temperature in
         degrees Celsius, default 0. Not used for a meridian transit.
     :Param int flags: Keyword-only ephemeris and calculation flags, default
-        ``SEFLG_SWIEPH``.
+        ``SEFLG_SWIEPH``. Libswe uses only the ephemeris bits, except that
+        its general rise and set method also applies ``SEFLG_TRUEPOS`` and
+        ``SEFLG_NONUT`` (SWE-026).
     :Return: ``(return_code, julian_day, star_name, message)``.
         Julian_day is a Julian day UT,
         initialized to zero before the call. Star_name is the post-call name
         or None for a numbered body; message is the original libswe text.
-        Code is 0 for an event or -2 when no rise/set is found because the
-        body is circumpolar. Meridian transit is not generally culmination.
+        Code is 0 for an event or -2 when libswe finds no rise or set
+        within about one day after tjd_ut: a circumpolar body, a body below
+        the horizon all day, or a twilight depth the Sun does not reach
+        (SWE-025). Meridian transit is not generally culmination.
     :Rtype: swisseph.types.RiseTransitResult
     :Raises SwissEphemerisError: If libswe returns a negative code other
         than -2. The exception preserves time in ``xx``, name in ``star``,
@@ -484,13 +491,18 @@ def rise_trans(
     its search method, which depends on the function, body and latitude:
     the same mask can give a rise, a set or a transit. Several event bits
     are rejected.
+
+    SWE-026. The fast method ignores ``SEFLG_TRUEPOS`` and ``SEFLG_NONUT``,
+    which the general method applies. The resulting rise or set times can
+    differ by more than a second. Use rise_trans_true_hor() with
+    ``horizon=0.0`` to select the general method at the standard horizon.
     """
     if isinstance(body, str):
         if not body:
             raise ValueError("body must not be an empty star name")
         # SWE-022: libswe applies solar twilight to a star when ipl is
         # SE_SUN. It ignores ipl for stars otherwise; SWE-019 exempts them.
-        planet, star = constants.SE_ECL_NUT, body
+        planet, star = _STAR_BODY_PLACEHOLDER, body
     else:
         planet, star = _operator.index(body), None
     event = _rise_trans_event(event)
@@ -573,13 +585,18 @@ def rise_trans_true_hor(
         Solar twilight flags override this height. Not used for a
         meridian transit.
     :Param int flags: Keyword-only ephemeris and calculation flags, default
-        ``SEFLG_SWIEPH``.
+        ``SEFLG_SWIEPH``. Libswe uses only the ephemeris bits, plus
+        ``SEFLG_TRUEPOS`` and ``SEFLG_NONUT`` for a rise or set; rise_trans()
+        can ignore these two (SWE-026).
     :Return: ``(return_code, julian_day, star_name, message)``.
         Julian_day is a Julian day UT,
         initialized to zero before the call. Star_name is the post-call name
         or None for a numbered body; message is the original libswe text.
-        Code is 0 for an event or -2 when no rise/set is found because the
-        body is circumpolar. Meridian transit is not generally culmination.
+        Code is 0 for an event or -2 when libswe finds no rise or set
+        within about one day after tjd_ut: a circumpolar body, a body below
+        the horizon all day, or a horizon height or twilight depth that the
+        body does not reach (SWE-025). Meridian transit is not generally
+        culmination.
     :Rtype: swisseph.types.RiseTransitResult
     :Raises SwissEphemerisError: If libswe returns a negative code other
         than -2. The exception preserves time in ``xx``, name in ``star``,
@@ -621,7 +638,7 @@ def rise_trans_true_hor(
             raise ValueError("body must not be an empty star name")
         # SWE-022: libswe applies solar twilight to a star when ipl is
         # SE_SUN. It ignores ipl for stars otherwise; SWE-019 exempts them.
-        planet, star = constants.SE_ECL_NUT, body
+        planet, star = _STAR_BODY_PLACEHOLDER, body
     else:
         planet, star = _operator.index(body), None
     event = _rise_trans_event(event)

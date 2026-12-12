@@ -23,6 +23,8 @@ See :doc:`handling_of_leap_seconds`.
     In case of leap seconds, the input or output time may be 60.9999 seconds.
     Input or output forms have to allow for this.
 
+.. libswe-source: P066 SWE-006
+
 .. autofunction:: swisseph.utc_time_zone
 
 .. autofunction:: swisseph.utc_to_jd

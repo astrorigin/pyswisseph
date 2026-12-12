@@ -3,7 +3,7 @@ Solar Ephemeris in the remote past
 ==================================
 
 Since SE 2.00 and the introduction of JPL ephemerid DE431, there has been a
-small inaccuracy with solar ephemerides in the remote past. In 10.000 BCE,
+small inaccuracy with solar ephemerides in the remote past. In 10000 BCE,
 the ecliptic latitude of the Sun seems to oscillate between -36 and +36 arcsec.
 In reality, the solar latitude should be below 1 arcsec.
 

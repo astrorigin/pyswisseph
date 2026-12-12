@@ -24,7 +24,7 @@ centuries.
 Also, note that none of the real transneptunian objects that have been
 discovered since 1992 can be identified with any of the Uranian planets.
 
-SwissEph uses James Neely's revised orbital elements, because they agree better
+SWISSEPH uses James Neely's revised orbital elements, because they agree better
 with the original position tables of Witte and Sieggrün.
 
 The hypothetical planets can again be called with any of the three ephemeris

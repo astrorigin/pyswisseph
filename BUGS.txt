@@ -2,10 +2,15 @@ Swiss Ephemeris upstream issue log
 =================================
 
 Entries refer to the bundled libswe 2.10.04, revision
-011021bd20deac1b1ecfbc2ecdf81244474a3c65. Earlier and later versions have
-not been verified unless an entry says otherwise. Source paths are relative
-to this repository. "No report recorded" describes this log, not the
-upstream issue tracker.
+aa2cae7a58f02494c2119be0f033465a4bea39c3 (upstream e28c265). An entry
+that names 011021b, the previously bundled 2.10.04 revision, records
+where it was first measured. Between the two revisions libswe changed
+ephemeris file selection, fixed-star lookup among duplicate names, Delta
+T before -720, long-term sidereal time and thread-local storage on Apple
+platforms; none of these changes alters a defect recorded here. Earlier
+and later versions have not been verified unless an entry says otherwise.
+Source paths are relative to this repository. "No report recorded"
+describes this log, not the upstream issue tracker.
 
 For each entry, record its classification, affected versions and functions,
 severity, consequences, native paths, evidence, wrapper mitigation, proposed
@@ -16,6 +21,11 @@ report links and fixed revisions when available.
 
 For C examples that call libswe, include <swephexp.h>, <stdio.h> and
 <math.h>, place the statements in main(), and link with libswe and libm.
+Examples and measured values use the Swiss Ephemeris files (sepl_18.se1,
+semo_18.se1, and sefstars.txt for stars), set with swe_set_ephe_path(),
+because libswe 3 removes the Moshier ephemeris. Use SEFLG_MOSEPH only
+when Moshier or the absence of ephemeris files is the subject (SWE-018,
+SWE-020, SWE-021).
 Examples for unsafe conversions or accesses show how to verify the unsafe
 condition without executing the operation.
 
@@ -133,35 +143,60 @@ Affected: 2.10.04, swe_lun_occult_when_glob(), including calls for SE_SUN.
 Issue and severity: Medium. The routine adds centrality bits even when
 the caller specifies a centrality filter. It can return a noncentral
 event for a central-only request.
-Reproduction (C): With Moshier, the following reports an occultation
-without SE_ECL_CENTRAL and a solar eclipse with SE_ECL_CENTRAL.
+Reproduction (C): With the Swiss Ephemeris files (sepl_18.se1,
+semo_18.se1), the following reports an occultation without
+SE_ECL_CENTRAL and a solar eclipse with SE_ECL_CENTRAL.
 
     double times[10];
     char name[2 * SE_MAX_STNAME + 1] = {0}, serr[1024] = {0};
     int32 mask = SE_ECL_TOTAL | SE_ECL_PARTIAL | SE_ECL_CENTRAL;
+    swe_set_ephe_path("/path/to/ephe");
     int32 occult = swe_lun_occult_when_glob(2451545.0, SE_SUN, name,
-        SEFLG_MOSEPH, mask, times, 0, serr);
-    int32 solar = swe_sol_eclipse_when_glob(2451545.0, SEFLG_MOSEPH,
+        SEFLG_SWIEPH, mask, times, 0, serr);
+    int32 solar = swe_sol_eclipse_when_glob(2451545.0, SEFLG_SWIEPH,
         mask, times, 0, serr);
     printf("occultation: %d; solar eclipse: %d\n", (int)occult, (int)solar);
 
-Source: libswe/swecl.c, swe_lun_occult_when_glob(), mask expansion before
-the search and the subsequent retflag filters.
-Wrapper mitigation: The Python docstring describes the behavior and the
-wrapper preserves the actual returned flags. Strict filtering is deferred.
-Suggested upstream fix: Default the centrality bits only when omitted,
-and test explicit central and noncentral masks with multiple event types.
-Status: Open. No upstream report recorded. libswe 3.00.00 (swisseph3
-b092d62, change dated 27-nov-2026) adds the centrality bits only when
-both are omitted. Verified by execution with the mask above: libswe
-3.00.00 returns SE_ECL_TOTAL | SE_ECL_CENTRAL, 2.10.04 returns
-SE_ECL_PARTIAL | SE_ECL_NONCENTRAL.
+Additional controls: Use the same files and flags. The table gives
+the requested mask and the actual result flags (decimal), with the
+maximum in JD UT rounded to 0.00001 day. The last column is the
+starting JD UT for repeating the search with SE_ECL_ONE_TRY added to
+the direction. Each one-try call in 2.10.04 returns the same event
+as the corresponding unrestricted-duration search.
 
+  Body   Start UT   Direction  Mask  Flags  Maximum UT     One-try start
+  Sun    2451545    forward      21     18  2451580.03424  2451579.034
+  Sun    2452100    backward     22      5  2452082.00256  2452083.003
+  Venus  2451545    forward       6      5  2451607.54484  2451606.545
+  Venus  2452100    backward      5      6  2451757.58614  2451758.586
+
+All eight diagnostics are empty. swe_lun_occult_where() confirms the
+returned classification at maximum. For Venus both events are total.
+The forward search returns a central occultation about 150 days before
+the requested noncentral one. The backward search reverses the error.
+Source: libswe/swecl.c, swe_lun_occult_when_glob() adds both centrality
+bits when a total, annular or hybrid type is present. The later filters
+use that expanded mask, including in one-try mode.
+Version comparison: libswe 3.00.00 (swisseph3 b092d62, change dated
+27-nov-2026) defaults centrality only when omitted. The original solar
+control returns SE_ECL_TOTAL | SE_ECL_CENTRAL. In 3.00.01 (25510ef),
+the four searches above return 5, 18, 6 and 5 respectively. All four
+one-try calls return zero with a retry time. Astrodienst's pyswisseph3
+(c4b814f) passes the mask through. Its flags, ten times and diagnostic
+match the C API in all eight cases.
+Wrapper mitigation: Python lun_occult_when_glob() issues RuntimeWarning
+when exactly one centrality was requested and the event has the opposite
+centrality. It preserves the result and diagnostic without retrying.
+CAPI and legacy preserve native results without this warning. See
+SWE-020 for masks that cannot match.
+Status: Open in 2.10.04, corrected in 3.00.00 and verified in 3.00.01.
+No upstream report recorded.
 
 SWE-006  Fixed-offset time conversion can move a minute boundary
 ----------------------------------------------------------------
-Classification: Confirmed upstream bug by execution.
-Affected: 2.10.04, swe_utc_time_zone().
+Classification: Reproduced loss of field precision in both versions.
+The instant differs only by roundoff. The field decomposition changes.
+Affected: 2.10.04 and 3.00.01 (swisseph3 25510ef), swe_utc_time_zone().
 Issue and severity: Low for numeric precision, medium for consumers of
 the individual date/time fields. A zero offset can return a different
 minute and seconds just below 60 for an exact minute input.
@@ -176,9 +211,19 @@ Reproduction (C): The following prints minute 0 and approximately
 
 Source: libswe/swedate.c, swe_utc_time_zone(), conversion through decimal
 hours followed by truncation when extracting hour and minute.
-Wrapper mitigation: swisseph.utc_time_zone() shifts exact whole-minute
-offsets with integer arithmetic, preserving the seconds field. CAPI and
-legacy preserve the native result.
+Wrapper mitigation: swisseph.utc_time_zone() and its legacy counterpart
+compute the nearest integer minute count m and check that the input
+float equals m / 60. For these offsets they shift whole minutes and
+preserve seconds exactly, including leap seconds. Other offsets still
+use the native conversion. Legacy also delegates clock fields outside
+the usual ranges (hours 0–23, minutes 0–59, seconds in [0, 61)) and
+offsets beyond ±24 hours to libswe, retaining native date normalization
+in all cases. CAPI preserves the native result for all offsets.
+The earlier check required offset * 60 to be integral. For 2.05 hours
+(123 minutes), the product is 122.99999999999999. At 2024-01-01 12:00:00
+the native result is 09:56:59.99999999999744 instead of 09:57:00. On
+CPython 3.13 with binary64 the earlier check missed 98 of 2881 offsets
+m / 60 in the allowed range and accepted 344 adjacent floats.
 Suggested upstream fix: Keep the whole-minute shift separate from
 fractional seconds and add rollover and leap-second regression tests.
 Status: Open. No upstream report or fix recorded.
@@ -232,6 +277,10 @@ Reproduction (C): The following prints 1.
 Source: libswe/swecl.c, swe_refrac_extended() and calc_dip(), where the
 argument to acos() exceeds 1. See the refraction section of
 libswe/doc/swephprg.md for the spherical-horizon model.
+Version comparison: 3.00.01 (swisseph3 25510ef) also gives a NaN
+dip at -100 m (apparent altitude 0, SE_APP_TO_TRUE, same atmosphere).
+Section 8.16 discusses negative apparent heights above sea level.
+It does not guarantee a dip for an observer below sea level.
 Wrapper mitigation: The Python API rejects negative observer altitude for
 refrac_extended(). CAPI and legacy expose the native result.
 Suggested upstream action: State the observer-altitude domain and the
@@ -250,22 +299,28 @@ Issue and severity: Medium. A calculation for a different site can change
 the observer used by later topocentric calculations in the same libswe
 state. Callers that depend on a previous site can get plausible but
 incorrect results.
-Reproduction (C): The following prints 1. The second lunar longitude
-uses the eclipse site in place of the previously configured observer.
+Reproduction (C): With the Swiss Ephemeris files, the following prints
+1. The second lunar longitude uses the eclipse site in place of the
+previously configured observer.
 
     double before[6], after[6], attr[20], site[3] = {25.0, 52.0, 0.0};
     char serr[256];
-    int32 flags = SEFLG_MOSEPH | SEFLG_TOPOCTR;
+    int32 flags = SEFLG_SWIEPH | SEFLG_TOPOCTR;
     double jd = 2460409.262;
+    swe_set_ephe_path("/path/to/ephe");
     swe_set_topo(0.0, 0.0, 0.0);
     swe_calc_ut(jd, SE_MOON, flags, before, serr);
-    swe_sol_eclipse_how(jd, SEFLG_MOSEPH, site, attr, serr);
+    swe_sol_eclipse_how(jd, SEFLG_SWIEPH, site, attr, serr);
     swe_calc_ut(jd, SE_MOON, flags, after, serr);
     printf("observer changed: %d\n", fabs(before[0] - after[0]) > 1e-6);
 
 Source: libswe/swecl.c, swe_sol_eclipse_how() and related calculation
 paths; libswe/sweph.c, swe_set_topo() and swi_get_observer(). See
 "Functions that change the geographic position" in libswe/doc/swephprg.md.
+Version comparison: In both 2.10.04 and 3.00.01 (swisseph3 25510ef),
+after setting 100E 50N, a Sun rise calculation at 10E 50N changes
+the topocentric lunar longitude at J2000 UT to the value obtained
+by explicitly setting the latter observer (sea level, SEFLG_SWIEPH).
 Wrapper mitigation: The Python docstrings describe the side effect.
 Call set_topo() again before computing for the original site.
 Suggested upstream action: For a future API, consider an explicit
@@ -302,12 +357,13 @@ SE_ECL_NUT when no fixed star is supplied. The heliocentric crossing
 routines add SEFLG_SPEED before calling their TT or UT calculation. The
 broader rejection of SE_ECL_NUT in those routines (SWE-011) also blocks
 this three-point speed path.
-Reproduction (C, safe coordinate-flag case):
+Reproduction (C, safe coordinate-flag case, Swiss Ephemeris files):
 
     double x[6];
     char serr[256];
+    swe_set_ephe_path("/path/to/ephe");
     int32 ret = swe_calc(2451545.0, SE_ECL_NUT,
-                         SEFLG_MOSEPH | SEFLG_EQUATORIAL, x, serr);
+                         SEFLG_SWIEPH | SEFLG_EQUATORIAL, x, serr);
     printf("flags=%d angles=%g,%g,%g,%g,%g,%g message=%s\n",
            (int) ret, x[0], x[1], x[2], x[3], x[4], x[5], serr);
 
@@ -349,13 +405,14 @@ NaN date on IEEE floating-point builds. The loop checks neither the
 divisor nor the resulting date and has no iteration limit. A NaN error
 fails the convergence test. The coordinate-slot and three-point speed
 defects in SWE-010 are separate and can also affect this path.
-Reproduction (C, single-date calculation only): In a fresh process,
-each calculation below returns a nonnegative status and x[3] == 0.
-Do not pass these arguments to the crossing solver.
+Reproduction (C, single-date calculation only, Swiss Ephemeris files):
+In a fresh process, each calculation below returns a nonnegative status
+and x[3] == 0. Do not pass these arguments to the crossing solver.
 
     double x[6];
     char serr[256];
-    int32 flags = SEFLG_MOSEPH | SEFLG_HELCTR | SEFLG_SPEED | SEFLG_NONUT;
+    int32 flags = SEFLG_SWIEPH | SEFLG_HELCTR | SEFLG_SPEED | SEFLG_NONUT;
+    swe_set_ephe_path("/path/to/ephe");
     int32 rc = swe_calc(2451545.0, SE_ECL_NUT, flags, x, serr);
     printf("TT status=%d divisor=%g\n", (int) rc, x[3]);
     swe_close();
@@ -398,7 +455,7 @@ Status: Open. No upstream report or fix recorded.
 SWE-012  Refraction scalar and details disagree at the horizon dip
 -----------------------------------------------------------------
 Classification: Confirmed non-dangerous upstream discrepancy.
-Affected: 2.10.04, revision 011021bd20deac1b1ecfbc2ecdf81244474a3c65,
+Affected: 2.10.04 (011021b and aa2cae7) and 3.00.01 (25510ef),
 swe_refrac_extended() with SE_APP_TO_TRUE and apparent altitude equal
 to the horizon dip.
 Issue and severity: Low. The scalar can report a converted altitude
@@ -413,122 +470,269 @@ prints a negative scalar, then zero for the true altitude and correction.
 
 Source: libswe/swecl.c, swe_refrac_extended(). The apparent-to-true
 detail branch uses inalt > dip, while the scalar return uses inalt >= dip.
-Wrapper mitigation: Both values are preserved and the discrepancy is
-documented. Python's compact details retain all four populated slots.
+The 2.08 to 2.09 release notes, item 11, explicitly include equality
+in the conversion. This supports the scalar result at the boundary.
+Version comparison: Both versions return -0.5597386607 degrees with
+zero true altitude in the details at sea level. Repeat at 1000 m,
+using the dip returned in details[3] by a first call at 10 degrees.
+Use that value directly as input, without rounding. EARTH_RADIUS in
+sweph.h changed from 6378136.6 to 6378137.0 m, so the boundaries differ.
+
+    Version    Dip (degrees)       Scalar (degrees)
+    2.10.04   -0.8783907114784207  -1.6771883011190591
+    3.00.01   -0.8783906839385992  -1.6771882641656717
+
+At both heights the next representable input below the dip passes
+through unchanged. The next one above gives consistent converted
+values. At equality the details repeat the input with zero correction.
+Astrodienst's pyswisseph3 (c4b814f) returns the scalar and four details
+unchanged and reproduces the discrepancy with 3.00.01.
+Wrapper mitigation: Use converted_altitude for the true altitude at
+equality. All three layers preserve the scalar and four native details.
+Python and legacy omit the unused tail of the CAPI buffer.
 Suggested upstream fix: Use the same inclusive comparison for the scalar
 and details to preserve the documented conversion at equality.
 Status: Open. No upstream report or fix recorded.
 
 
-SWE-013  Heliacal phenomena can report incoherent VR windows
------------------------------------------------------------
-Classification: Confirmed non-dangerous upstream defect.
-Affected: 2.10.04, swe_heliacal_pheno_ut() VR estimates.
-Issue and severity: Low. The fallback for missing visibility crossings
-can synthesize an endpoint from an unset optimum. Independently, rise/set
-clipping can leave the first endpoint after the last, with a negative
-visibility duration and a nonnegative return code.
+SWE-013  Heliacal VR endpoints and signed durations
+---------------------------------------------------
+Classification: Confirmed anomalous native results with undocumented
+semantics. Whether they are intended diagnostics remains unclear.
+Affected: 2.10.04 (aa2cae7) and 3.00.01 (25510ef), swe_heliacal_pheno_ut().
+Issue and severity: Low. The manuals describe supplementary data mainly
+for testing. They identify slots 12 to 14 as first, optimum and last
+visibility and slot 24 as duration. Neither manual explains an endpoint
+near JD zero for a modern observation or a negative duration. The calls
+below succeed without a diagnostic. These values cannot be interpreted
+as an ordinary interval of elapsed visibility.
 Reproduction (C): In fresh native state, the Venus case gives an
 unavailable optimum and an endpoint near zero. The Moon case gives a
 reversed interval. Reload the zero-initialized observing arrays for each
-call. No ephemeris files are required with the bundled Moshier engine.
+call. Use the Swiss Ephemeris files (sepl_18.se1, semo_18.se1).
 
     double site[3] = {121.34, 43.57, 100}, atm[4] = {0}, obs[6] = {0};
     double details[50] = {0};
     char name[] = "Venus", serr[256] = {0};
+    swe_set_ephe_path("/path/to/ephe");
     int32 code = swe_heliacal_pheno_ut(2452275.5, site, atm, obs, name,
-        SE_HELIACAL_SETTING, SEFLG_MOSEPH, details, serr);
+        SE_HELIACAL_SETTING, SEFLG_SWIEPH, details, serr);
     printf("%d %.12f %.12f %.12f %.12f\n", code, details[12], details[13],
         details[14], details[24]);
 
-For the Moon case, use name "Moon" and SE_EVENING_FIRST. The reported
-duration was approximately -0.392 days.
-Source: libswe/swehel.c, swe_heliacal_pheno_ut(). Endpoint synthesis
-uses TbVR before checking it, and duration is calculated after clipping
-without checking endpoint ordering.
-Wrapper mitigation: None. Named results preserve the original estimates.
-Suggested upstream fix: Synthesize an endpoint only from a usable optimum
-and mark inverted windows and their durations unavailable.
+Source and interpretation: Both versions use the following rules in
+swehel.c, swe_heliacal_pheno_ut(). The offset and signed subtraction
+already appear in 1.76.02 (0ad7559, March 2009).
+
+- Without either threshold crossing, libswe constructs one endpoint
+  from the optimum TbVR minus 0.000001 day for rising or plus the same
+  offset for setting. With Venus and SE_HELIACAL_RISING in the example,
+  TbVR is 2452275.4785675188 and the first estimate precedes it by
+  about 0.0864 seconds. This deliberate offset is not a duration.
+  For SE_HELIACAL_SETTING, TbVR is still zero when the offset is
+  applied. The last estimate is JD 0.000001. Only afterwards does
+  libswe replace zero dates with TJD_INVALID. The first estimate,
+  optimum and duration are TJD_INVALID. There is no evidence that
+  0.000001 is a general sentinel.
+- Libswe bounds the first estimate by object rise or the last estimate
+  by object set, then computes last minus first when both are nonzero.
+  With "Moon" and SE_EVENING_FIRST, the selected moonset is earlier
+  than sunset and becomes the last estimate. Moving the input forward
+  eight hours selects the next moonset. With 2.10.04 and DE441:
+
+      Input JD UT       Sunset          Moonset         First VR        Duration (days)
+      2452275.500000    2452275.851818  2452275.543379  2452275.935013  -0.391634
+      2452275.833333    2452275.851818  2452276.574468  2452275.935013   0.001670
+
+  The sign may convey that constraints do not overlap. It does not
+  establish visibility or invisibility. The meaning of the selected
+  moonset for this purpose remains uncertain.
+
+Controls: Venus setting at JD 2452330.5 gives ordered estimates with
+a duration of about 0.006172 days. For Mars and SE_EVENING_FIRST at
+the original epoch, libswe explicitly skips the VR calculation,
+returning three TJD_INVALID dates and zero duration.
+Version comparison: With DE441, both versions give the Venus endpoint
+at JD 0.000001 and the lunar duration near -0.391634 days. The same
+patterns occur with Moshier in 2.10.04. Astrodienst's pyswisseph3
+(c4b814f) returns all 50 native slots. Its heliacal phenomena test in
+tests/test_rise.py checks only the first three.
+Wrapper policy: Preserve native estimates without a warning, sorting
+or sign changes. Check availability, epoch, order and duration before
+using a window. A missing optimum alone does not invalidate both bounds.
+Suggested clarification: Document the fallback when no optimum exists
+and the interpretation of signed durations before changing either rule.
 Status: Open. No upstream report or fix recorded.
 
 
-SWE-014  Visibility-limit transition bit cannot be set
------------------------------------------------------
-Classification: Confirmed non-dangerous upstream discrepancy.
-Affected: 2.10.04, swe_vis_limit_mag() and other users of VisLimMagn().
-Issue and severity: Low. The programmer's manual describes bit value 2
-as proximity to the photopic/scotopic transition. In the bundled build
-the bit cannot be set, so callers cannot detect that condition from it.
-Reproduction (source invariant): BNIGHT_FACTOR is 1.0. VisLimMagn()
-requires Bsk to be strictly above BNIGHT / BNIGHT_FACTOR and strictly
-below BNIGHT * BNIGHT_FACTOR. Those bounds coincide.
-Source: libswe/swehel.c, VisLimMagn() and BNIGHT_FACTOR.
-Wrapper mitigation: None. Preserve and document the native status.
-Suggested upstream action: Document that the bit is inactive in this
-build, or define and test a meaningful nonempty transition interval.
+SWE-014  Documented vision transition mask is inactive
+-------------------------------------------------------
+Classification: Inactive functionality with a documentation gap.
+Whether the transition test was deliberately disabled is unknown.
+Affected: 2.10.04 (aa2cae7) and 3.00.01 (swisseph3 25510ef),
+swe_vis_limit_mag() and internal users of VisLimMagn().
+Issue and severity: Low. Both programming manuals describe the result
+mask SE_MIXEDOPIC_FLAG (2) as proximity to the photopic/scotopic
+transition. Its absence gives no information about such proximity.
+Only nonnegative codes carry vision flags. In particular, testing
+-2 & 2 in Python would misinterpret a below-horizon status.
+
+Source invariant: In swehel.c, VisLimMagn() initializes the status
+to 0 or 1 according to the selected vision model. It adds 2 only if
+BNIGHT / BNIGHT_FACTOR < Bsk < BNIGHT * BNIGHT_FACTOR. BNIGHT is
+1479 nL and BNIGHT_FACTOR is 1.0, so no sky brightness meets both
+strict inequalities. This is independent of the input options that
+force photopic or scotopic vision. The automatic model selection in
+this function uses a separate threshold of 1645 nL.
+
+History: The empty interval is already present in 1.76.02 (0ad7559,
+March 2009). In 2.05.01 (3846a20, April 2016), the automatic choice
+in VisLimMagn() changed from BNIGHT to 1645 for continuity. The
+transition test retained BNIGHT. Neither the intended width nor the
+appropriate reference brightness for a transition band is established.
+
+Controls: With DE441, Venus at JD 2452275.5 UT, site (121.34, 43.57,
+100), zero atmosphere and observer arrays and SEFLG_SWIEPH, both
+versions return 0 by default and with SE_HELFLAG_VISLIM_PHOTOPIC,
+and 1 with SE_HELFLAG_VISLIM_SCOTOPIC or SE_HELFLAG_VISLIM_DARK.
+At (-58, -35, 0) the default gives -2. These examples check status
+handling. The proof of inactivity is the source invariant above.
+Official wrapper: Astrodienst's pyswisseph3 (c4b814f) exports and
+documents the transition mask and forwards the status except for ERR.
+Wrapper policy: Preserve all native vision masks for compatibility.
+Document the inactive mask without inferring a transition threshold.
+Suggested upstream action: Clarify the intended status of the mask
+and specify the transition criterion if the feature is to be active.
 Status: Open. No upstream report or fix recorded.
 
 
 SWE-015  Lunar visibility-limit search still includes details
 -------------------------------------------------------------
 Classification: Confirmed upstream documentation discrepancy.
-Affected: 2.10.04, swe_heliacal_ut() with the Moon and the default
-visibility-limit method.
-Issue and severity: Low. SE_HELFLAG_NO_DETAILS is documented as omitting
-the detailed window. The non-lunar visibility-limit branch honors it,
-but the Moon branch still calculates the optimum and endpoints.
-Reproduction (C): This succeeds and fills the optimum and end slots.
+Affected: 2.10.04 (aa2cae7) and 3.00.01 (25510ef), swe_heliacal_ut()
+with the default visibility-limit method.
+Issue and severity: Low. Both programming manuals describe
+SE_HELFLAG_NO_DETAILS as requesting only the event date. They omit
+the lunar exception. A populated lunar window does not establish an
+incorrect event time. For other bodies, skipping the timing refinement
+can also change the primary date.
+Reproduction (C): With the Swiss Ephemeris files, this succeeds and
+fills the optimum and end slots.
 
     double site[3] = {121.34, 43.57, 100}, atm[4] = {0}, obs[6] = {0};
     double dates[50] = {0};
     char name[] = "Moon", serr[256] = {0};
+    swe_set_ephe_path("/path/to/ephe");
     int32 code = swe_heliacal_ut(2452275.5, site, atm, obs, name,
-        SE_EVENING_FIRST, SEFLG_MOSEPH | SE_HELFLAG_NO_DETAILS, dates, serr);
+        SE_EVENING_FIRST, SEFLG_SWIEPH | SE_HELFLAG_NO_DETAILS, dates, serr);
     printf("%d %.9f %.9f %.9f\n", code, dates[0], dates[1], dates[2]);
 
-Source: libswe/swehel.c, heliacal_ut_vis_lim() and moon_event_vis_lim().
-Wrapper mitigation: None. Preserve the lunar outputs and document the
-method-specific behavior.
+Repeat with and without SE_HELFLAG_NO_DETAILS for each row, using
+fresh state and zeroed arrays. With Swiss files based on DE441 both
+versions returned 0 and an empty diagnostic. The last column gives the
+flagged primary date minus the detailed start, rounded to seconds.
+
+    Body    Event             With NO_DETAILS          Shift
+    Moon    evening first     same three dates            0 s
+    Moon    morning last      same three dates            0 s
+    Venus   morning first     one date, two zeros    +1163 s
+    Venus   evening first     one date, two zeros       +9 s
+    Venus   morning last      one date, two zeros     +194 s
+
+For Venus morning first, the start changes from JD 2452586.417484313
+to JD 2452586.4309449573. These shifts illustrate the effect of the
+option for this site and epoch. They are not accuracy bounds. Moshier
+in 2.10.04 gave the same pattern and rounded shifts.
+
+Source: In swehel.c, heliacal_ut_vis_lim() sets the primary estimate
+before checking SE_HELFLAG_NO_DETAILS. The flag skips the call to
+get_heliacal_details(), which can refine the first date. The separate
+moon_event_vis_lim() uses the optimum to find both boundaries and
+can adjust an endpoint to sunset or sunrise. It does not check the
+flag. This distinction already exists in 1.76.02 (0ad7559). Whether
+the lunar exception was intended is unknown. Arcus visionis methods
+have their own single-date path.
+Official wrapper: Astrodienst's pyswisseph3 (c4b814f) returns all
+three native slots on success. Its docstring promises zero optimum
+and end with the flag, contradicted by both lunar examples above.
+Wrapper policy: Forward the flag and preserve all three native dates
+on success. Document when to request the detailed calculation.
 Suggested upstream action: Document the lunar exception, or define a
 single-date lunar contract before changing the branch.
 Status: Open. No upstream report or fix recorded.
 
 
-SWE-016  Eclipse obscuration can misrepresent coverage
------------------------------------------------------
-Classification: Confirmed non-dangerous upstream discrepancy.
-Affected: 2.10.04, shared eclipse_how() geometry used by solar eclipse
-and lunar occultation wrappers.
-Issue and severity: Low. The documented disc-area fraction in attr[2]
-can exceed one for total occultation of a finite disc. The total and
-annular branches both use the squared ratio of apparent lunar radius to
-target radius. In totality the target is fully covered. Separately,
-eclipse_how() assigns 1 to attr[2] when there is no overlap or the target
-has zero apparent radius. The location routines can return the no-event
-value with zero flags. swe_sol_eclipse_how() clears that attribute on
-its zero-flag path.
-Reproduction (C): With Moshier, attr[2] is about 1.118 on 2024-04-08.
+SWE-016  Native obscuration and the covered fraction
+----------------------------------------------------
+Classification: Documentation gap in 2.10.04. The 3.00.01 manual
+explicitly documents the totality convention. No evidence of an
+upstream calculation defect. The historical cap was a wrapper error.
+Affected: swe_lun_occult_when_loc(), swe_lun_occult_where(),
+swe_sol_eclipse_when_loc(), swe_sol_eclipse_where() and
+swe_sol_eclipse_how(). Verified by source inspection and execution
+with 2.10.04 and 3.00.01 (swisseph3 25510ef).
+Issue and severity: Low. The 2.10.04 manual describes attr[2] as the
+fraction of the target disc covered. This is at most 1, but the native
+value in totality compares the apparent areas of both complete discs.
+Interpreting it as a percentage covered can give very large results.
+
+For angular target radius R > 0, lunar radius r and centre separation
+d in degrees, eclipse_how() computes the linear magnitude attr[0] as
+(R + r - d) / (2 R). It exceeds 1 for d < r - R. Both the total and
+annular branches use (r / R)^2 for attr[2]. This equals the covered
+fraction in annularity and exceeds 1 in totality. Partial overlap uses
+the intersection area divided by pi R^2, except that 2 d r < 1e-9
+selects the same squared ratio to avoid a small denominator.
+In 2.10.04, attr[1] is r / R. In 3.00.01, the inner phase boundary
+and attr[1] use 0.99916 r while attr[0] and attr[2] use r. Squaring
+attr[1] therefore no longer gives attr[2] in totality.
+
+For a point source the first three values are 1, 0 and 1. The 2.09
+release notes about the change from 100 to 1 for stars do not specify
+the formula for a target of finite radius. Without overlap,
+eclipse_how() also sets attr[2] to 1. The location calls
+can return that placeholder with zero flags. swe_sol_eclipse_how()
+clears it on its zero-flag path. Always check the flags first.
+
+With SEFLG_SWIEPH, swe_lun_occult_when_loc() returns the following
+values for the Sun at Dallas (-96.8, 32.8, 130 m) on 2024-04-08 and
+Venus at Zurich (8.55, 47.37, 400 m) on 2025-09-19. Start at JD
+2460400 and 2460676.5 respectively. Version 3 uses built-in data.
+
+    Target   Version     attr[0]      attr[1]       attr[2]
+    Sun      2.10.04     1.014711     1.056728      1.116675
+    Sun      3.00.01     1.014751     1.055841      1.116675
+    Venus    2.10.04    80.711185   161.940409  26224.696193
+    Venus    3.00.01    80.708246   161.804447  26224.718039
+
+Reproduction (C): With the Swiss Ephemeris files, attr[2] is about 1.118
+on 2024-04-08.
 
     double geopos[10] = {0}, attr[20] = {0};
     char serr[256] = {0};
-    int32 status = swe_sol_eclipse_where(2460409.2620786, SEFLG_MOSEPH,
+    swe_set_ephe_path("/path/to/ephe");
+    int32 status = swe_sol_eclipse_where(2460409.2620786, SEFLG_SWIEPH,
         geopos, attr, serr);
     printf("%d %.9f %.9f\n", status, attr[1], attr[2]);
 
 For a planetary example, call swe_lun_occult_where() at JD 2460027.938821
 with SE_VENUS and an empty mutable star-name buffer. Its attr[2] is
-approximately 20469. At JD 2451545.0 with Moshier, both
+approximately 20469. At JD 2451545.0 with the same files, both
 swe_sol_eclipse_where() and swe_lun_occult_where() for SE_MARS return
 zero flags and attr[2] = 1.
-Source: libswe/swecl.c, eclipse_how(), no-overlap and area branches;
-swe_sol_eclipse_how(), non-event attribute cleanup.
-Wrapper mitigation: The Python API preserves the output and explains
-how it depends on the event flags. The legacy layer keeps its existing
-compatibility behavior.
-Suggested upstream fix: Return 1 for totality, preserve the squared
-radius ratio for annularity, and report no overlap separately from the
-point-source convention.
-Status: Open. No upstream report or fix recorded.
+Source: libswe/swecl.c, eclipse_how() and swe_sol_eclipse_how().
+Compare libswe/doc/swephprg.md with swisseph3/doc/swephprg3.md,
+sections 8.2 (lunar radii), 8.4, 8.5, 8.6 and 8.8 (disc area ratio).
+Section 8.6 still uses solar terminology for a general occultation.
+Section 8.8 explicitly refers to the occulted object's disc.
+Wrapper mitigation: All three interfaces preserve native values.
+The historical lun_occult_when_loc() capped both attr[0] and attr[2]
+at 1. Removing both caps in legacy restores consistency with the other
+calls. See the Python reference and migration guide.
+Suggested upstream fix: Clarify the version 2 documentation as in
+version 3, and distinguish zero-flag results from point sources.
+Status: Totality documented in 3.00.01. The version 2 documentation
+and the no-overlap placeholder remain as described. No report recorded.
 
 
 SWE-017  Lunar self-occultation yields degenerate geometry
@@ -556,11 +760,12 @@ calculations. The local search uses the same target and lunar positions
 in occult_when_loc(), and calls eclipse_where() after a positive search.
 The where function calls eclipse_where() directly.
 
-Safe reproduction of the underlying equality (C):
+Safe reproduction of the underlying equality (C, Swiss Ephemeris files):
 
     double moon[6], target[6];
     char serr[256] = {0};
-    int32 flags = SEFLG_MOSEPH | SEFLG_XYZ | SEFLG_EQUATORIAL | SEFLG_SPEED;
+    int32 flags = SEFLG_SWIEPH | SEFLG_XYZ | SEFLG_EQUATORIAL | SEFLG_SPEED;
+    swe_set_ephe_path("/path/to/ephe");
     int32 a = swe_calc(2451545.0, SE_MOON, flags, moon, serr);
     int32 b = swe_calc(2451545.0, SE_PLMOON_OFFSET + 100, flags, target, serr);
     printf("%d %d %.17g %.17g %.17g\n", (int) a, (int) b,
@@ -582,7 +787,8 @@ SWE-018  Planetocentric flags can misdescribe the output
 --------------------------------------------------------
 Classification: Confirmed native discrepancies. See the separate source
 observations below for paths whose consequences have not been established.
-Affected: Bundled libswe 2.10.04 (011021b), swe_calc_pctr().
+Affected: libswe 2.10.04 (011021b), swe_calc_pctr(). Cartesian scaling
+also confirmed in bundled 2.10.04 (aa2cae7) and 3.00.01 (25510ef).
 Severity: Medium for the coordinate and flag discrepancies.
 
 Confirmed behavior:
@@ -697,9 +903,18 @@ bundled API. Do not block all sidereal calls on this evidence.
 
 Source: libswe/sweph.c, swe_calc_pctr(), swecalc_1(), plaus_iflag(),
 swi_trop_ra2sid_lon() and swi_trop_ra2sid_lon_sosy().
-Wrapper mitigation: Python keeps raw six-tuples for XYZ with RADIANS
-and for SE_ECL_NUT operands, preserving native values, flags and
-diagnostics. CAPI guards unsafe SWE-010 paths.
+Version comparison: Both 2.10.04 and 3.00.01 (sepl_18.se3, DE441)
+reproduce the scaling with Mars/Jupiter in both frames, with and
+without SPEED. For the equatorial example above the vector length
+changes from 3.94123 to 1.11443 and the direction shifts by 70.21
+degrees without a diagnostic. Astrodienst's pyswisseph3 (c4b814f)
+forwards the flags and reproduces the C results. This comparison
+covers Cartesian scaling only. The fallback discussion concerns v2.
+Wrapper mitigation: Python calc_pctr() rejects requests combining XYZ
+and RADIANS with ValueError. It still preserves a raw six-tuple if
+both bits unexpectedly appear in the returned flags or either operand
+is SE_ECL_NUT. CAPI and legacy retain native Cartesian output for the
+combined flags. The CAPI guard for SWE-010 still applies.
 Suggested upstream fix: Skip angular conversion for Cartesian output,
 define TOPOCTR handling with an explicit center, reject SE_ECL_NUT as
 either operand, and report the engine used by the operand calculations
@@ -751,8 +966,9 @@ SWE-020  Eclipse searches accept masks that can never match
 Classification: Confirmed upstream bug by execution. Not a memory-safety
 defect: ASan and UBSan report nothing.
 Affected: 2.10.04, swe_sol_eclipse_when_glob(), swe_lun_eclipse_when()
-and swe_lun_occult_when_glob(). Not swe_*_when_loc(), which have no
-eclipse type argument.
+and swe_lun_occult_when_glob(). Some cases persist in 3.00.01, including
+silent changes to the requested occultation type. The local searches
+have no eclipse type argument.
 Issue and severity: Medium. A nonzero ifltype that no eclipse can satisfy
 is not rejected. The search walks every lunation until the ephemeris
 ends, then returns ERR with the range error of the last calculation
@@ -787,7 +1003,7 @@ satisfiable type rejects every candidate:
 - Occultation, global: centrality bits are added with bitwise tests, so
   combined types work (see SWE-005 for the resulting broadening).
   Unmatchable: centrality bits alone (1, 2, 3) for any body, and
-  SE_ECL_PENUMBRAL or other bits alone. For a body other than the Sun,
+  SE_ECL_PENUMBRAL or other bits alone. For a positive numeric ipl,
   annular types are stripped after the check for annular-only masks.
   That check compares ifltype instead of ifltype2 with
   SE_ECL_ANNULAR_TOTAL, so SE_ECL_ANNULAR_TOTAL plus centrality (33, 34,
@@ -821,27 +1037,51 @@ masks 1, 2, 3, 12, 20 and 132 find an eclipse, and occultation masks 1,
 2, 3 and 33 find an occultation of Mars. Masks without any recognized
 type (64 for solar and occultation, 128 for all three) still scan to the
 end of the ephemeris. The ifltype/ifltype2 comparison is unchanged.
-Wrapper mitigation: CAPI and legacy pass the mask unchanged; the search
-terminates and is memory safe, and libswe3 changes which masks are
-meaningful. Pythonic solar and lunar searches already reject every
-unmatchable mask (verified for masks 0 to 127). Pythonic occultation
-search accepts centrality-only masks and the annular masks for other
-bodies (masks 1-3, 33-35 and 41-43 scan to the end; 40 searches all
-types). No wrapper restriction: these masks are meaningful in libswe
-3.00.00. The CAPI and Pythonic docstrings describe the issue.
+Version comparison: On 3.00.01 (swisseph3 25510ef, built-in ephemeris)
+from J2000 UT, the solar mask TOTAL | PARTIAL returns a noncentral
+partial eclipse and CENTRAL alone returns a central total occultation
+of Mars. The non-solar annular check still tests two different masks.
+Accepting a search after removing annular bits does not establish that
+the event satisfies the original request.
+Bounded reproduction: Start at JD 2451755.0 UT with Mars, SEFLG_SWIEPH
+and SE_ECL_ONE_TRY in the direction argument. With mask zero the total
+central event (5) has maximum near JD 2451755.99493. In 2.10.04 and
+3.00.01, masks 8 and 32 fail immediately, but mask 40 returns the same
+event as zero with an empty diagnostic. Masks 33 and 41 return zero
+in 2.10.04 and the total central event in 3.00.01. One-try bounds the
+search but does not prevent a silent change of type.
+Fixed stars: Both versions replace negative ipl with zero before checking
+the mask. With ipl -1 or 0 and a nonempty star name, the name selects the
+target but the annular check treats it as the Sun. For Spica from JD
+2453619.78 UT in one-try mode, mask zero finds a noncentral total
+occultation, while mask 8 returns zero without an invalid-mask error.
+Official wrapper: Astrodienst's pyswisseph3 (c4b814f) passes -1 for
+star names and forwards the mask. Its manual lists an annular type for
+a non-solar body as an error, but the C results above also occur through
+the wrapper. The native centrality correction does not fix this issue.
+Wrapper mitigation: CAPI and legacy forward the mask. Python solar and
+lunar searches already validate their masks. Python lun_occult_when_glob()
+expands centrality alone to compatible types following libswe 3. It
+rejects exclusively annular or hybrid selections for non-solar targets
+before calling CAPI, including named stars and one-try searches. Zero
+and mixed type masks pass unchanged. SWE-005 still applies to explicit
+centrality in 2.10.04.
 Suggested upstream fix: Reject a nonzero mask that selects no eclipse
 type possible for the function and body, compare ifltype2 in the
 occultation annular check, and normalize centrality the same way in all
 three functions.
-Status: Open. No upstream report recorded. Partly fixed in libswe 3.00.00
-as described above.
+Status: Mitigated in the Python API. Partly fixed in libswe 3.00.00.
+The non-solar mask issue remains open in 3.00.01. No upstream report
+recorded.
 
 
 SWE-021  Fixed-star search runs on a missing star list
 ------------------------------------------------------
 Classification: Confirmed upstream bug by execution (UBSan) and source
-inspection. Undefined behavior; no crash or wrong output observed.
-Affected: 2.10.04 and 3.00.00 (swisseph3 b092d62): swe_fixstar2(),
+inspection. No crash or incorrect successful position observed. The
+diagnostic can obscure the reason for a failed lookup.
+Affected: 2.10.04 and 3.00.00 (swisseph3 b092d62) by execution, and
+3.00.01 (25510ef) by source inspection. The functions are swe_fixstar2(),
 swe_fixstar2_ut() and swe_fixstar2_mag(). The older swe_fixstar(),
 swe_fixstar_ut() and swe_fixstar_mag() read the file directly and are
 not affected; they report the missing file.
@@ -855,9 +1095,11 @@ forms &swed.fixed_stars[0] from NULL for the "%" wildcard. A catalogue
 that exists but has no records also passes NULL to qsort(). With glibc
 the zero-length calls do not dereference the pointer, but the compiler
 may rely on the nonnull declarations. The calls return ERR with
-"could not find star name ...", which hides the load error that the
-documentation describes ("The fixed stars functions only work if the
-fixed stars data file sefstars.txt is found in the ephemeris path").
+"could not find star name ...", which can hide the load error. The
+fixed-star sections of both programming manuals describe a catalogue
+requirement and suggest that damaged records are tolerated. They do
+not promise a particular diagnostic. A successful built-in position
+lookup does not establish that the catalogue loaded.
 Related defects on the same path:
 - A load that fails part-way, for example on an incomplete record
   ("data of star '...' incomplete"), leaves the partial array allocated
@@ -883,17 +1125,30 @@ not expected to fail visibly): use an empty ephemeris directory.
 Source: libswe/sweph.c, swe_fixstar2(), swe_fixstar2_mag(),
 load_all_fixed_stars(), search_star_in_list(), save_star_in_struct()
 and swe_close(). The code is unchanged in libswe 3.00.00, which reports
-the same UBSan diagnostic and leak.
-Wrapper mitigation: None. CAPI cannot tell whether the native star list
-loaded without repeating the native file search. A native patch is
-proposed: return ERR from search_star_in_list() when no records are
-loaded, keeping the load error in serr; guard qsort() for zero records;
-free a partial array before reloading and in swe_close(). It applies to
-2.10.04, the current upstream 2.10 tree and 3.00.00 unchanged in
-substance. With it, a missing catalogue reports "SwissEph file
-'sefstars.txt' not found in PATH '...'", a malformed one its parse
-error, and an empty one "could not find star name ...". Valid lookups
-and built-in stars are unchanged; ASan and UBSan report nothing.
+the same UBSan diagnostic and leak. In 3.00.01 the indexed routines
+still ignore the loader status. No new sanitizer run on that version.
+Wrapper mitigation: Documentation only. The wrappers leave file
+selection, built-in positions and caching to libswe. Astrodienst's
+pyswisseph3 (c4b814f) also calls the native routines directly and
+raises its Error with the native diagnostic on failure.
+Proposed correction: Return ERR from search_star_in_list() when no
+records are loaded and keep the load error in serr. Guard qsort() for
+zero records and free a partial array before reloading and in swe_close().
+The proposed patch applies to 2.10.04, the upstream 2.10 tree, 3.00.00
+and 3.00.01. Earlier ASan and UBSan checks of the proposed patch
+reported no findings for the cases tested.
+
+Functional checks on patched copies of 2.10.04 (aa2cae7, all three
+Pyswisseph layers) and 3.00.01 (Astrodienst pyswisseph3) used separate
+processes for each catalogue. At JD 2451545.0, TT and UT positions
+with SWIEPH and catalogue magnitudes for Aldebaran and Spica matched
+the corresponding unpatched build with valid data. Without either
+catalogue, Aldebaran lookups and the magnitude of Spica reported
+"SwissEph file 'sefstars.txt' not found in PATH '...'". A valid record
+followed by an incomplete one gave the parse diagnostic. An empty file
+gave "could not find star name ...". Both Spica positions remained
+available in all cases. Closing, restoring the valid catalogue and
+reinitializing the path restored all six results.
 Suggested upstream fix: As above. The realloc() pattern should use a
 temporary pointer.
 Status: Open. No upstream report recorded. Patch not yet applied or
@@ -912,19 +1167,23 @@ SE_BIT_ASTRO_TWILIGHT apply to the Sun. swe_rise_trans_true_hor() tests
 ipl == SE_SUN with a twilight bit before it looks at the star name. A
 star with ipl 0 is then computed for the solar twilight horizon: center of
 the star, no refraction, 6, 12 or 18 degrees below the horizon. Spica at
-8E 47N from 2451545.0, Moshier: rise 2451545.53773 normally, 2451545.51528
-with SE_BIT_CIVIL_TWILIGHT and ipl 0; any other ipl gives the normal
-rise. Historical pyswisseph passed ipl 0 for star names, so its star
-results changed with twilight bits. Astrodienst's pyswisseph3 lists this
-as a fixed pyswisseph bug and passes ipl -1 for star names.
+8E 47N from 2451545.0, Swiss Ephemeris files (sepl_18.se1,
+sefstars.txt): rise 2451545.53773 normally, 2451545.51528 with
+SE_BIT_CIVIL_TWILIGHT and ipl 0; any other ipl gives the normal rise.
+Historical pyswisseph passed ipl 0 for star names, so its star results
+changed with twilight bits. Astrodienst's pyswisseph3 lists this as a
+fixed pyswisseph bug and passes ipl -1 for star names.
 Source: libswe/swecl.c, swe_rise_trans_true_hor(), twilight block.
+Version comparison: 3.00.01 (swisseph3 25510ef) reproduces the
+Spica difference with SE_SUN and SE_MARS, about 32 minutes.
 Wrapper mitigation: CAPI keeps the native behavior. The Pythonic and
-legacy rise_trans() and rise_trans_true_hor() pass SE_ECL_NUT as ipl with a
-star name, which libswe ignores on the star path (SWE-019 exempts star
-names), so twilight bits no longer change star results. A legacy empty
-name still means the Sun. The libswe message for a star that never rises
-or sets now reads "rise or set not found for planet -1" (previously
-"planet 0").
+legacy rise_trans() and rise_trans_true_hor() pass -1 as ipl for a
+nonempty star name, so twilight bits no longer change star results.
+The same convention applies to Gauquelin sectors and lunar occultations.
+For occultations libswe changes -1 to zero internally (SWE-020). A legacy empty
+name still means the Sun. When no requested rise or set is found for a
+star, the libswe message now reads "rise or set not found for planet -1"
+(previously "planet 0").
 Suggested upstream fix: Test the twilight bits only without a star name
 (ipl == SE_SUN && !do_fixstar).
 Status: Open. No upstream report recorded.
@@ -933,7 +1192,7 @@ Status: Open. No upstream report recorded.
 SWE-023  Meridian transits with SE_BIT_GEOCTR_NO_ECL_LAT mix two observers
 --------------------------------------------------------------------------
 Classification: Confirmed upstream bug by execution (2.10.04) and source
-inspection (3.00.01, the same code in swecl.c). Semantic defect; memory safe.
+inspection (3.00.01, the same observer logic). Semantic defect; memory safe.
 Affected: 2.10.04 (011021b) and 3.00.01 (swisseph3 25510ef):
 swe_rise_trans() and swe_rise_trans_true_hor() with SE_CALC_MTRANSIT or
 SE_CALC_ITRANSIT.
@@ -948,11 +1207,12 @@ observer set by an earlier call. With the bit, a transit therefore mixes
 two sites: the meridian of geopos and the topocentric position (parallax)
 of another observer. It fails with "geographic position has not been
 set" if there is no observer, including after swe_close(). The bit does
-not make the transit geocentric. Moon, 10E 50N from 2460676.5, Moshier,
-same results with both functions: with an observer left at 100E 50N the
-upper transit moves by -169.2 s and the lower transit by +170.9 s, while
-the upper transit at the 100E meridian is about 6 h away; an observer at
-80W 30S moves the upper transit by +227 s. With the observer at geopos
+not make the transit geocentric. Moon, 10E 50N from 2460676.5, Swiss
+Ephemeris files (sepl_18.se1, semo_18.se1), same results with both
+functions: with an observer left at 100E 50N the upper transit moves by
+-169.2 s and the lower transit by +170.9 s, while the upper transit at
+the 100E meridian is about 6 h away; an observer at 80W 30S moves the
+upper transit by +227.5 s. With the observer at geopos
 the result equals the call without the bit. Hindu risings and settings
 (SE_BIT_HINDU_RISING) are not affected: they do not use the observer.
 The swephprg.md example "Sunrise in Astronomy and in Hindu Astrology"
@@ -960,25 +1220,31 @@ calls swe_set_topo() before a Hindu sunrise, where it has no effect; it
 would only matter for this undocumented transit case. The manual also
 states that the swe_set_topo() parameters survive swe_close(), but
 swe_close() clears swed.geopos_is_set (libswe/sweph.c), so topocentric
-calculations then fail until swe_set_topo() is called again.
-Reproduction (C): prints -1, the message, then -169.2.
+calculations then fail until swe_set_topo() is called again (SWE-027).
+Reproduction (C, Swiss Ephemeris files): prints -1, the message, then
+-169.2.
 
     double geo[3] = {10.0, 50.0, 0.0}, t1, t2, jd = 2460676.5;
     char serr[256];
     int32 rsmi = SE_CALC_MTRANSIT | SE_BIT_GEOCTR_NO_ECL_LAT;
-    int32 rc = swe_rise_trans(jd, SE_MOON, NULL, SEFLG_MOSEPH, rsmi, geo,
+    swe_set_ephe_path("/path/to/ephe");
+    int32 rc = swe_rise_trans(jd, SE_MOON, NULL, SEFLG_SWIEPH, rsmi, geo,
                               0, 0, &t1, serr);
     printf("%d %s\n", rc, serr);
     swe_set_topo(100.0, 50.0, 0.0);
-    swe_rise_trans(jd, SE_MOON, NULL, SEFLG_MOSEPH, rsmi, geo, 0, 0, &t1,
+    swe_rise_trans(jd, SE_MOON, NULL, SEFLG_SWIEPH, rsmi, geo, 0, 0, &t1,
                    serr);
-    swe_rise_trans(jd, SE_MOON, NULL, SEFLG_MOSEPH, SE_CALC_MTRANSIT, geo,
+    swe_rise_trans(jd, SE_MOON, NULL, SEFLG_SWIEPH, SE_CALC_MTRANSIT, geo,
                    0, 0, &t2, serr);
     printf("%.1f\n", (t1 - t2) * 86400);
 
 Source: libswe/swecl.c, swe_rise_trans_true_hor() (observer setup before
 the transit dispatch) and calc_mer_trans(); libswe/swephexp.h, SE_BIT_*
 comments.
+Version comparison: On 3.00.01 (swisseph3 25510ef) the upper lunar
+transit from JD 2460676.5 at 10E 50N with this bit fails without an
+observer. With an observer at 100E 50N it differs from the plain
+transit by about 169 seconds (sea level, SEFLG_SWIEPH).
 Wrapper mitigation: CAPI and legacy keep the native behavior (legacy, like
 historical pyswisseph, calls swe_set_topo(geopos) when FLG_TOPOCTR is
 passed, which hides the defect in that case). The Python rise_trans() and
@@ -995,32 +1261,299 @@ Status: Open. No upstream report recorded.
 
 SWE-024  Several event bits select the event by search method
 -------------------------------------------------------------
-Classification: Confirmed upstream inconsistency by execution (2.10.04) and
-source inspection (3.00.01, the same code). Semantic defect; memory safe.
+Classification: Method-dependent behavior for an unspecified combination,
+reproduced on both versions. No documented precedence rule is violated.
 Affected: 2.10.04 (011021b) and 3.00.01 (swisseph3 25510ef):
 swe_rise_trans() and swe_rise_trans_true_hor().
 Issue and severity: Low. The manual lists SE_CALC_RISE, SE_CALC_SET,
 SE_CALC_MTRANSIT and SE_CALC_ITRANSIT as alternatives and does not define
 a combination. swe_rise_trans() takes its fast method whenever
 SE_CALC_RISE or SE_CALC_SET is set (Sun to true node, no star, no
-twilight bit, latitude up to 60, or 65 for the Sun) and ignores the
-transit bits there; the general method, used otherwise and always by
-swe_rise_trans_true_hor(), tests the transit bits first. For SE_CALC_RISE
+twilight bit, no SE_BIT_FORCE_SLOW_METHOD, absolute latitude up to
+60 degrees, or 65 for the Sun, in 2.10.04 and 56 or 63 respectively
+in 3.00.01) and ignores the transit bits there. The general method,
+used otherwise and always by swe_rise_trans_true_hor(), tests the
+transit bits first. For SE_CALC_RISE
 | SE_CALC_SET the fast method computes the set, while the general method
 accepts either event. The same mask thus gives different events. Moon,
-10E from 2460676.5, Moshier, SE_CALC_RISE | SE_CALC_MTRANSIT: at 50N
-swe_rise_trans() returns the rise (2460676.872806) and
-swe_rise_trans_true_hor() the transit (2460677.036067); at 62N both
-return the transit. With SE_CALC_RISE | SE_CALC_SET at 62N the general
-method returned the set for the Sun and Mars and the rise for the Moon.
+10E from 2460676.5, Swiss Ephemeris files (sepl_18.se1, semo_18.se1),
+SE_CALC_RISE | SE_CALC_MTRANSIT: at 50N swe_rise_trans() returns the
+rise (2460676.872807) and swe_rise_trans_true_hor() the transit
+(2460677.036068); at 62N both return the transit. With SE_CALC_RISE |
+SE_CALC_SET at 62N, the general method returns the rise for the Sun and
+the Moon and the set for Mars, while swe_rise_trans() returns the set for
+the Sun (fast method, up to 65 degrees for the Sun).
 No event bit (rsmi 0 or options only) is documented as a rise; libswe
 then always uses the general method, whose times can differ slightly
 from the fast method used for an explicit SE_CALC_RISE (milliseconds in
 the cases above).
 Source: libswe/swecl.c, swe_rise_trans() (fast method selection),
 swe_rise_trans_true_hor() (transit dispatch and event tests).
+Version comparison: With the same Moon example at 57N the combined
+mask returns the rise in 2.10.04 (JD 2460676.906313) and the transit
+in 3.00.01 (JD 2460677.036068). Each matches the corresponding
+single-event call. The change follows the fast method latitude limit.
 Wrapper mitigation: CAPI and legacy keep the native behavior. The Python
 rise_trans() and rise_trans_true_hor() reject masks with more than one
 event bit; no event bit keeps the native rise.
 Suggested upstream fix: Reject or define combinations of event bits.
 Status: Open. No upstream report recorded.
+
+
+SWE-025  Status -2 of rise and set is attributed only to circumpolar bodies
+---------------------------------------------------------------------------
+Classification: Confirmed upstream documentation inaccuracy by execution
+(2.10.04) and source inspection (2.10.04 aa2cae7, 3.00.01 swisseph3
+25510ef: the same general search and text). Documentation defect; memory safe.
+Affected: swe_rise_trans() and swe_rise_trans_true_hor(); swephprg.md
+section 8.12 and swephprg3.md.
+Issue and severity: Low. The manual says that -2 means "a rising or
+setting event was not found because the object is circumpolar". The
+general search starts with 15 samples two hours apart (jmax 14 in
+swe_rise_trans_true_hor()). The 28-hour grid runs from two hours before
+the start to 26 hours after it. The algorithm refines the search near
+culminations and accepts a crossing only if t > tjd_ut. It returns -2
+when it finds no requested crossing after the start in this search. That
+covers circumpolar bodies but also bodies that stay below the horizon,
+twilight depths that the Sun does not reach, and a horizon height set
+above or below the body's path. The status alone cannot establish the
+cause or rule out a missed event. The fast method (rise_set_fast())
+never returns -2. Sun, 10E, Swiss Ephemeris files (sepl_18.se1): from
+2025-06-21 0h UT at 62N, SE_CALC_RISE returns 0 but SE_CALC_SET |
+SE_BIT_CIVIL_TWILIGHT returns -2; from 2025-12-01 at 75N (polar night),
+SE_CALC_RISE returns -2; from 2025-12-21 at 60N,
+swe_rise_trans_true_hor() with a horizon height of 10 degrees returns -2.
+Each time the message is "rise or set not found for planet 0".
+Reproduction (C): prints 0, then -2.
+
+    double geo[3] = {10.0, 62.0, 0.0}, t;
+    char serr[256];
+    double jd = swe_julday(2025, 6, 21, 0.0, SE_GREG_CAL);
+    swe_set_ephe_path("/path/to/ephe");
+    printf("%d\n", swe_rise_trans(jd, SE_SUN, NULL, SEFLG_SWIEPH,
+           SE_CALC_RISE, geo, 0, 0, &t, serr));
+    printf("%d\n", swe_rise_trans(jd, SE_SUN, NULL, SEFLG_SWIEPH,
+           SE_CALC_SET | SE_BIT_CIVIL_TWILIGHT, geo, 0, 0, &t, serr));
+
+Source: libswe/swecl.c, swe_rise_trans_true_hor() (sampling loop and
+final return -2), rise_set_fast(); libswe/doc/swephprg.md, return values
+of swe_rise_trans().
+Version comparison: 3.00.01 (swisseph3 25510ef) also returns 0 and
+then -2 for the June example. This excludes circumpolarity as the
+only explanation.
+Official wrapper: Astrodienst pyswisseph3 (c4b814f, pyswisseph3.c)
+attributes -2 to circumpolarity in the rise_trans() docstring and
+refers to it from rise_trans_true_hor(). Both wrappers return -2
+with the times tuple and expose the diagnostic through Result.serr.
+Wrapper mitigation: All layers return -2 unchanged. The Python manual
+explains the search window and attributes the narrower interpretation
+to the upstream manual. The docstrings in all three layers describe
+the status. Only a successful search supplies an event time.
+Suggested upstream fix: Document -2 as "no rising or setting found in the
+search window (about one day from the start time)", with circumpolar
+bodies, bodies below the horizon, unreached twilight depths and the
+horizon height as examples.
+Status: Open. No upstream report recorded.
+
+
+SWE-026  SEFLG_TRUEPOS and SEFLG_NONUT depend on the rise and set method
+------------------------------------------------------------------------
+Classification: Confirmed method-dependent flag handling in both
+versions. The manual describes epheflag as the ephemeris flag and
+does not promise support for extra calculation bits. Whether the
+difference is intentional is unclear.
+Affected: 2.10.04 and 3.00.01, swe_rise_trans() and swe_rise_trans_true_hor()
+with SE_CALC_RISE or SE_CALC_SET.
+Issue and severity: Low. rise_set_fast() keeps only the ephemeris bits
+of epheflag. The general method also keeps SEFLG_NONUT and SEFLG_TRUEPOS
+("allowing SEFLG_NONUT and SEFLG_TRUEPOS speeds it up"). Their effect
+therefore depends on the method libswe selects (see SWE-024).
+
+Evidence: Sun at 10E 50N, starting at 0h UT, altitude, pressure and
+temperature zero, SEFLG_SWIEPH (sepl_18.se1 and semo_18.se1, DE441).
+Seconds of forced general method minus automatic fast method, adding
+each flag separately to the ephemeris selection in 2.10.04:
+
+  Date         Event     Neither    TRUEPOS     NONUT
+  2025-03-01   Rise       -0.005     +0.654    -0.362
+  2025-03-01   Set        +0.005     +1.928    +0.033
+  2025-09-01   Rise       -0.004     +1.891    -0.210
+  2025-09-01   Set        +0.005     +0.637    -0.448
+
+All calls returned 0 with an empty diagnostic. The fast time was
+unchanged by either flag. In all twelve cases swe_rise_trans_true_hor()
+at zero horizon reproduced the time obtained with SE_BIT_FORCE_SLOW_METHOD
+in rsmi. Moshier reproduced the differences within 0.01 s. For Mars
+rising on 1 March the differences with TRUEPOS and NONUT were +0.15 s
+and +0.88 s respectively (Swiss and Moshier within 0.01 s).
+Source: libswe/swecl.c, rise_set_fast(), swe_rise_trans() and
+swe_rise_trans_true_hor().
+Version comparison: 3.00.01 (swisseph3 25510ef, built-in ephemeris)
+reproduced the solar differences within 0.001 s. Automatic selection
+uses different latitude limits (SWE-024). Astrodienst's pyswisseph3
+(c4b814f) passes both masks unchanged and documents only SEFLG_SWIEPH
+and SEFLG_JPLEPH for flags. Its status and event time matched the C API
+in all 36 solar calls (automatic, forced general and zero horizon).
+Wrapper correction: The CAPI and Python docstrings incorrectly bounded
+the difference by one second. Removed that bound and documented method
+selection across all three layers. All layers retain native dispatch
+and pass the flags unchanged.
+Suggested upstream clarification: Document which flags each method
+supports and whether the masks are intended to differ.
+Status: Wrapper documentation corrected. Native contract open.
+No upstream report recorded.
+
+SWE-027  The manual says observer and sidereal mode survive swe_close()
+-----------------------------------------------------------------------
+Classification: Confirmed upstream documentation inaccuracy by execution
+(2.10.04) and source inspection (2.10.04 aa2cae7, 3.00.01 swisseph3
+25510ef: the same code and text). Documentation defect; memory safe.
+Affected: swe_close(), swe_set_topo() and swe_set_sid_mode();
+swephprg.md sections 13 and 14.1 ("The parameters set by swe_set_topo()
+survive swe_close()"; "the parameters set by swe_set_sid_mode() survive
+calls of the function swe_close()") and the same sentences in
+swephprg3.md.
+Issue and severity: Low. swe_close() clears swed.geopos_is_set, the
+topocentric data and the sidereal data (swed.sidd, swed.ayana_is_set).
+After it, a topocentric calculation fails with "geographic position has
+not been set" until swe_set_topo() is called again (see SWE-023), and the
+sidereal mode is the default, Fagan/Bradley. With the Swiss Ephemeris
+files, swe_set_sid_mode(SE_SIDM_LAHIRI, 0, 0) then swe_get_ayanamsa_ut()
+at JD 2451545.0 gives 23.857 degrees; after swe_close() the same call
+gives 24.740, the Fagan/Bradley value.
+Source: In both versions, sweph.c distinguishes swe_close() from
+swi_close_keep_topo_etc(). The latter is used by swe_set_ephe_path()
+and preserves both settings. The separate cleanup paths suggest that
+the reset on explicit close is intentional.
+Version comparison: 3.00.01 (swisseph3 25510ef) gives the same
+Lahiri to Fagan/Bradley change at J2000 UT after swe_close().
+Astrodienst pyswisseph3 (c4b814f, pyswisseph3.c, pyswe_close) calls
+swe_close() directly and returns None. Its docstring mentions path
+and JPL file setup without promising persistence of either setting.
+Wrapper mitigation: None needed in code. The CAPI and Python docstrings
+describe what close() clears. The programmer's manual explains when
+to restore each setting after close(). Its source annotations link
+the corrections to the corresponding upstream sections.
+Suggested upstream fix: Correct the two sentences, or make swe_close()
+keep the settings if that is the intended contract.
+Status: Open. No upstream report recorded.
+
+
+SWE-028  Projected sidereal house cusps depend on the case of N
+----------------------------------------------------------------
+Classification: Confirmed native N/n inconsistency by execution and
+source inspection. The W convention remains uncertain. The guarantee
+that the reserved slot is zero was a wrapper documentation error.
+Affected: 2.10.04 and 3.00.01, swe_houses_ex() and swe_houses_ex2()
+with SEFLG_SIDEREAL and SE_SIDBIT_ECL_T0 or SE_SIDBIT_SSY_PLANE.
+Issue and severity: Medium. N starts at 0 Aries. Lowercase n selects the
+same system in swe_house_name() and CalcH(), but the projections shift
+the cusps and give them nonzero speeds only for n. Both cases return
+success with no warning. At JD 2451545.0 UT, 47N 8E, Lahiri, the first
+cusp in degrees and speed in degrees/day for N are 0 and 0 in all three
+sidereal methods. For n the traditional method agrees, ECL_T0 gives
+336.145659 and -0.000040285, SSY_PLANE 339.693911 and -0.000039932.
+Reproduction (C): repeat with SE_SIDBIT_SSY_PLANE or no projection bit.
+
+    double cusp[37], ascmc[10], cs[37], as[10];
+    char serr[256];
+    swe_set_ephe_path("/path/to/ephe");
+    swe_set_sid_mode(SE_SIDM_LAHIRI | SE_SIDBIT_ECL_T0, 0, 0);
+    for (const char *p = "NnWP"; *p; ++p) {
+        *serr = 0;
+        int rc = swe_houses_ex2(2451545.0, SEFLG_SIDEREAL, 47, 8,
+                                *p, cusp, ascmc, cs, as, serr);
+        printf("%c %d %.9f %.9f %.9f %s\n", *p, rc, cusp[1], cs[1],
+               ascmc[8], serr);
+    }
+
+Related observations: W (whole sign) places the first cusp at 6.145659
+degrees for an ascendant of 11.661349 degrees with ECL_T0, and at
+339.693911 for an ascendant of 7.825892 with SSY_PLANE. CalcH() rounds
+to a sign boundary before the shift. Whether the boundary should instead
+be taken in the final frame needs confirmation. The traditional method
+instead imposes the boundaries after the shift.
+
+Reserved slot: With all four letters the reserved ascmc[8] contains
+336.145659 or 339.693911 respectively. In 2.10.04 these values persist
+with SEFLG_RADIANS because only ascmc[0..7] are converted. The slot
+has no defined astronomical meaning or unit.
+Source: libswe/swehouse.c, sidereal_houses_ecl_t0() and
+sidereal_houses_ssypl() test only uppercase N after the shift, as does
+sidereal_frame_speeds() for the rates. Both position loops include
+index SE_NASCMC (8). sidereal_houses_trad() uses toupper() for the N
+test and stops before index 8. See libswe/doc/swephprg.md, house codes.
+Version comparison: 3.00.01 (swisseph3 25510ef) reproduces the N/n
+difference in both projections, the W positions and the reserved slot
+values. Both manuals describe conversion of lowercase house codes to
+uppercase. This supports the N/n comparison specifically. Other codes
+can have distinct lowercase meanings, for example I and i.
+Lowercase diagnostics: In both versions CalcH() treats lowercase house
+letters except i as deprecated. It writes a warning to the internal
+house structure before converting n to N. swe_houses_armc_ex2() copies
+that message to serr only when CalcH() fails. The successful n calls
+above therefore return an empty serr in swe_houses_ex2(). The manuals'
+claim that no lowercase methods exist also overlooks Sunshine/alt. (i).
+Official wrapper: Astrodienst's pyswisseph3 (c4b814f) recommends
+uppercase codes except i. It uppercases n for house_name() but passes
+it unchanged to houses_ex() and houses_ex2(). The four codes above
+in all three sidereal methods reproduced the native cusps and cusp
+speeds. Only ascmc[0..7] are exposed.
+Wrapper mitigation: Prefer uppercase codes except i in all three layers.
+Use N for equal houses starting at 0 Aries. Preserve
+the caller's code and native results. CAPI and Python retain ascmc[8]
+without promising zero. Legacy exposes the first eight points only.
+Suggested upstream fix: Use the same N test for both cases in the
+position and speed paths. Stop the position loops before SE_NASCMC.
+Clarify the intended W convention for the projected frames.
+Status: Wrapper documentation corrected. Native N/n discrepancy and W
+interpretation open. No upstream report recorded.
+
+
+SWE-029  Rise and set altitude checks depend on the search method
+----------------------------------------------------------------
+Classification: Confirmed native inconsistency by execution and source
+inspection.
+Affected: 2.10.04 and 3.00.01, swe_rise_trans() and
+swe_gauquelin_sector() methods 2 through 5.
+Issue and severity: Low. The general method rejects observer altitudes
+outside -500 to 25000 meters. The fast method skips this check. Thus
+changing only latitude can turn a successful sector calculation into
+an altitude error.
+Reproduction: With swe_set_ephe_path() set to the Swiss files, use
+swe_gauquelin_sector() for the Sun, no star, SEFLG_SWIEPH, 2025-09-01
+0h UT, 10E, 25001 m, pressure 0 and temperature 15 C. Methods 2 through
+5 all return 0 with an empty message at 65N (sector 29.228544 for
+method 2), and -1 at 66N with "location for swe_rise_trans() must be
+between -500 and 25000 m above sea". The same success/error split
+occurs at -501 m. Both endpoints (-500 and 25000 m) succeed with
+empty messages at both latitudes. Methods 0 and 1 do not search for
+rises or sets and succeed at all four heights with these flags.
+The direct rise search shows the same latitude dependence. At a
+zero horizon swe_rise_trans_true_hor() rejects both out-of-range
+heights at both latitudes.
+Source: libswe/swecl.c, swe_gauquelin_sector() calls swe_rise_trans(),
+which selects rise_set_fast() or swe_rise_trans_true_hor() (SWE-024).
+Only the latter checks the altitude before computing the event.
+Version comparison: In 3.00.01 (swisseph3 25510ef) the Sun limit
+moves to 63 degrees (SWE-024). With the same inputs, methods 2 to 5
+all accept -501 and 25001 m at 63N and reject them at 64N, 65N and
+66N. All four latitudes succeed at both endpoints. The original
+65N/66N pair alone would incorrectly suggest a fix.
+Official wrapper: Astrodienst's pyswisseph3 (c4b814f) delegates altitude
+checking to libswe3. At 63N and 64N its sector values and diagnostics
+or errors matched the C API for all four heights and methods 2 to 5
+with SEFLG_SWIEPH alone and with SEFLG_TOPOCTR added (the default).
+Wrapper mitigation: Python and legacy require finite altitude in
+[-500, 25000] m for rise_trans(), rise_trans_true_hor() and methods
+2 through 5 of gauquelin_sector(). Invalid altitude raises ValueError
+in Python and legacy.Error in legacy before native dispatch, leaving
+the observer unchanged even with FLG_TOPOCTR. Methods 0 and 1 have
+no such restriction. CAPI retains native validation, which can depend
+on the search algorithm.
+The previous CAPI and Python sector docstrings overstated the native
+check. Both have been corrected.
+Suggested upstream fix: Check the altitude before selecting the method
+so both paths apply the same limits.
+Status: Mitigated in Python and legacy. Native inconsistency
+open. No upstream report recorded.

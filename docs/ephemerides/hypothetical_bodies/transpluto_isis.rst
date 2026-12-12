@@ -28,11 +28,11 @@ disregarding the perturbations by other planets' gravities. Moreover, Sevin
 gives no orbital inclination.
 
 Though Sevin gives no inclination for his Transpluto, you will realize that
-there is a small ecliptic latitude in positions computed by SwissEph. This
+there is a small ecliptic latitude in positions computed by SWISSEPH. This
 mainly results from the fact that its orbital elements are referred to epoch
 5.10.1772 whereas the ecliptic changes position with time.
 
-The elements used by SwissEph are taken from "Die Sterne" 3/1952, p. 70. The
+The elements used by SWISSEPH are taken from "Die Sterne" 3/1952, p. 70. The
 article does not say which equinox they are referred to. Therefore, we fitted
 it to the Astron ephemeris which apparently uses the equinox of 1945 (which,
 however, is rather unusual!).

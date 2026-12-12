@@ -137,6 +137,25 @@ over long periods of time in quick motion, it seems to wobble.
 The wobbling of the ecliptic plane also influences ayanamshas that are referred
 to the nodes of the galactic equator with the ecliptic.
 
+2. Consistent ayanamsha relative to the ecliptic of date (implemented in Swiss Ephemeris >=2.09 as an option)
+=============================================================================================================
+
+As described above, the traditional approach is to calculate the ayanamsha
+relative to the ecliptic of Js and then apply this value to tropical positions
+relative to the eclipitic of Je. This procedure is obviously inconsistent.
+
+A possible consistent solution would be to calculate the precession and
+ayanamsha relative to the eclipitic of the end epoch Je rather than to the
+ecliptic of the start epoch Js. Then this value would be subtracted from
+tropical planetary or star positions on epoch Je. Although the wobbling effect
+still remains, and positions of a fixed object will have slightly different
+positions at different date, this procedure is at least consistent in itself.
+
+The following table shows the differences of solar positions gained in this way
+from solar positions gained in the traditional (inconsistent) way based on
+Lahiri ayanamsha. The solar positions are always calculated form 1 January in
+the Gregorian year.
+
 =========== =========
 Year        Diff in "
 =========== =========
@@ -317,7 +336,7 @@ suitable as a reference plane. So, how about some historical date on which the
 tropical and the sidereal zero point coincided? Although this may be considered
 as a kind of cosmic anniversary (the ancient Indians and Sassanians did so),
 the ecliptic plane of that time does not have an "eternal" value. E.g., it is
-different from the ecliptic plane of the previous annivesary around the year
+different from the ecliptic plane of the previous anniversary around the year
 26000 BCE, and it is also different from the ecliptic plane of the next cosmic
 anniversary around the year 26000 CE.
 

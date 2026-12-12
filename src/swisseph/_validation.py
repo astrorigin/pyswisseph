@@ -10,15 +10,25 @@ from typing import SupportsIndex, TypeGuard
 from .types import FloatLike
 
 
+# A nonempty star name selects the target. Avoid the solar ID for
+# rise/set twilight options (SWE-022), as in pyswisseph3.
+_STAR_BODY_PLACEHOLDER = -1
+
+
 def _check_latitude(value: float, name: str) -> None:
     if not -90 <= value <= 90:
         raise ValueError(f"{name} must be between -90 and 90 degrees")
 
 
+def _check_geopos_altitude(value: float) -> None:
+    if not -500 <= value <= 25000:
+        raise ValueError("geopos[2] must be between -500 and 25000 meters")
+
+
 def _check_geopos(geopos: tuple[float, ...], *, altitude: bool) -> None:
     _check_latitude(geopos[1], "geopos[1]")
-    if altitude and not -500 <= geopos[2] <= 25000:
-        raise ValueError("geopos[2] must be between -500 and 25000 meters")
+    if altitude:
+        _check_geopos_altitude(geopos[2])
 
 
 def _finite_float(value: object, name: str, *, plural: bool = False) -> float:

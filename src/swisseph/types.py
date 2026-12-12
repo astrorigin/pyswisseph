@@ -691,10 +691,10 @@ class HeliacalPhenomena(_NamedTuple):
     :Param float rise_set_lag_days: Object minus Sun rise or set time, in
         days.
         Zero when the object has no rise or set.
-    :Param float visibility_duration_days: Estimated VR visibility duration
-        in
-        days, zero for a skipped window or TJD_INVALID if unavailable.
-        Libswe can return a negative interval (SWE-013).
+    :Param float visibility_duration_days: Native VR duration in days.
+        Libswe returns zero for a skipped calculation, ``TJD_INVALID``
+        for a missing endpoint, or the signed difference between the
+        last and first dates when both are present.
     :Param float lunar_crescent_length: Lunar crescent length in degrees.
     :Param float elongation: Body-Sun elongation in degrees. For fixed
         stars,
@@ -709,9 +709,12 @@ class HeliacalPhenomena(_NamedTuple):
     other bodies. Unavailable VR and Yallop times can be TJD_INVALID.
     For events 3 and 4, libswe skips the VR window for fixed stars and
     for body IDs from Mars upward. NO_DETAILS and the search method bits
-    do not switch the VR method used here. Native estimates can include
-    anomalous dates or reversed endpoints (SWE-013). The 50-slot CAPI
-    buffer's unwritten indices 28 through 49 are omitted.
+    do not switch the VR method used here. A VR endpoint can be derived
+    from the optimum rather than a detected crossing. Check that the
+    endpoints are available, near the expected epoch and in chronological
+    order. A negative duration cannot be used as elapsed visibility time
+    (SWE-013). The 50-slot CAPI buffer's unwritten indices 28 through 49
+    are omitted.
     """
 
     object_true_altitude: float
@@ -804,8 +807,9 @@ class HeliacalVisibilityTimes(_NamedTuple):
         end_julian_day
 
     :Param float primary_julian_day: Start of a detailed visibility window,
-        or the
-        event estimate when the method returns just one date. The VR
+        or the event estimate when the method returns just one date.
+        Skipping refinement with ``SE_HELFLAG_NO_DETAILS`` can change
+        this estimate in a non-lunar visibility-limit search. The VR
         arcus method can put the refined optimum here. On status -2,
         this can be a search start, an out-of-period candidate or a
         partial result.
@@ -817,8 +821,9 @@ class HeliacalVisibilityTimes(_NamedTuple):
         when the method does not populate this slot.
 
     Libswe arranges the endpoints for morning and evening events. The
-    lunar optical search can use sunrise or sunset as an endpoint and
-    can populate all three slots even with NO_DETAILS (SWE-015).
+    lunar visibility-limit search can use sunrise or sunset as an
+    endpoint and populate all three slots even with
+    ``SE_HELFLAG_NO_DETAILS`` (SWE-015).
     Read the status and diagnostic before interpreting a date as a
     visible event. Native slots 3 through 49 are unused and omitted.
     """
@@ -891,8 +896,9 @@ class HouseAngles(_NamedTuple):
         latitude measured from the pole of the observer's hemisphere.
     :Param float polar_ascendant: Munkasey's polar ascendant longitude,
         opposite Koch's co-ascendant.
-    :Param float reserved_8: Currently zero. Retained so the declination
-        keeps its native index 9.
+    :Param float reserved_8: Raw native slot with no defined meaning or unit.
+        It can be nonzero in sidereal projections (SWE-028). Retaining it
+        keeps the solar declination at index 9.
     :Param float sunshine_solar_declination: Solar declination for
         Sunshine houses, always in degrees. It is zero for other systems
         and may be zero when a solar solution is unavailable. Check the
@@ -1487,9 +1493,12 @@ class OccultationAttributes(_NamedTuple):
     :Param float moon_to_object_diameter_ratio: Ratio of the apparent lunar
         diameter to that of the occulted object. Zero for a zero-radius
         target.
-    :Param float obscuration: Native disc-area ratio. For partial overlap
-        it measures the fraction covered. The native totality formula can
-        exceed 1 (SWE-016). The point-source path uses 1.
+    :Param float obscuration: Normally the fraction covered for partial
+        overlap. For total or annular phases, the apparent area of the
+        lunar disc divided by that of the object. This exceeds 1 in
+        totality for a finite disc (SWE-016). Libswe uses 1 for a
+        point source.
+        See :ref:`occultation-magnitude` for the formulas.
     :Param float core_shadow_diameter_km: Signed core-shadow diameter in
         kilometers. Negative denotes an umbral core and positive an
         antumbral core when a central or maximum shadow solution exists.
@@ -1765,7 +1774,9 @@ class RefractionResult(_NamedTuple):
     :Param float converted_altitude: Converted altitude in degrees, or the
         input altitude when libswe does not apply a conversion.
     :Param RefractionDetails details: Four native values in degrees.
-        The details and scalar can disagree at the exact dip (SWE-012).
+        For apparent-to-true conversion at the exact horizon dip, use
+        ``converted_altitude``. The native ``details.true_altitude`` can
+        repeat the apparent altitude (SWE-012).
     """
 
     converted_altitude: float
@@ -1778,8 +1789,9 @@ class RiseTransitResult(_NamedTuple):
     :Args: int return_code, float julian_day, str or None star_name,
         str message
 
-    :Param int return_code: Libswe status: zero when an event was found,
-        or -2 when no rise or set was found because the body is circumpolar.
+    :Param int return_code: Zero for an event, or -2 if libswe found no
+        requested rise or set within about one day after the start time.
+        Circumpolarity is one possible cause (SWE-025).
     :Param float julian_day: Event Julian day in Universal Time (UT) on
         success. The wrapper initializes the native output to zero.
         Interpret this date as an event time only on success.
@@ -1827,9 +1839,11 @@ class SolarEclipseAttributes(_NamedTuple):
         and is not clipped to [0, 1].
     :Param float moon_to_sun_diameter_ratio: Ratio of the apparent lunar
         diameter to that of the Sun.
-    :Param float obscuration: Native disc-area ratio. For partial overlap
-        it measures the fraction covered. The native totality formula can
-        exceed 1 (SWE-016).
+    :Param float obscuration: Normally the fraction covered for partial
+        overlap. For total or annular phases, the apparent area of the
+        lunar disc divided by that of the Sun. This exceeds 1 in
+        totality for a finite disc (SWE-016).
+        See :ref:`occultation-magnitude` for the formulas.
     :Param float core_shadow_diameter_km: Signed core-shadow diameter in
         kilometers. Negative denotes an umbral core and positive an
         antumbral core when a central or maximum shadow solution exists.
@@ -2096,10 +2110,11 @@ class VisibilityLimitResult(_NamedTuple):
         AtmosphericConditions atmosphere, ObserverParameters observer,
         str message
 
-    :Param int return_code: Libswe status: -2 means the object is below
-        the horizon; 0 indicates photopic vision. In a nonnegative result,
-        mask ``1`` indicates scotopic vision. The documented mask ``2`` is
-        for the transition, but the bundled build never sets it (SWE-014).
+    :Param int return_code: Native status. A value of -2 means the object
+        is below the horizon. Test masks only on nonnegative codes.
+        Zero indicates photopic vision and ``SE_SCOTOPIC_FLAG`` (1) indicates
+        scotopic vision. The bundled libswe leaves ``SE_MIXEDOPIC_FLAG`` (2)
+        unset on success, even near the transition (SWE-014).
     :Param VisibilityDetails details: The eight native visibility slots.
     :Param str object_name: Object name after libswe's changes.
     :Param AtmosphericConditions atmosphere: Four atmospheric values after

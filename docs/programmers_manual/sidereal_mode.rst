@@ -59,10 +59,11 @@ Lahiri ICRC                         ``SE_SIDM_LAHIRI_ICRC``
 
 .. autofunction:: swisseph.set_sid_mode
 
-.. note::
+.. libswe-source: P077 SWE-027
 
-    the parameters set by ``set_sid_mode()`` survive calls of the function
-    ``close()``.
+In libswe 2.10.04, ``close()`` resets the sidereal mode to Fagan/Bradley.
+To use another mode, call ``set_sid_mode()`` again after ``close()``.
+See SWE-027 in ``BUGS.txt``.
 
 To define your own sidereal mode, use ``SE_SIDM_USER`` and set the reference date
 (``t0``) and the initial value of the ayanamsha (``ayan_t0``)::

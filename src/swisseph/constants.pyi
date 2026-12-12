@@ -558,8 +558,9 @@ SE_HELFLAG_LONG_SEARCH: Final[int]
 """Allow a heliacal search to continue over a longer interval."""
 
 SE_HELFLAG_NO_DETAILS: Final[int]
-"""Return the event time without computing detailed visibility
-times."""
+"""Skip detailed timing in non-lunar visibility-limit searches.
+The first date can change. Lunar searches can still return all
+three dates (SWE-015)."""
 
 SE_HELFLAG_OPTICAL_PARAMS: Final[int]
 """Use the observer's optical aid settings when estimating
@@ -635,7 +636,8 @@ SE_MERCURY: Final[int]
 """Body identifier for Mercury."""
 
 SE_MIXEDOPIC_FLAG: Final[int]
-"""Visibility result indicating mixed daylight and dark adaptation."""
+"""Visibility status mask for proximity to the photopic/scotopic
+transition. The bundled libswe leaves this mask unset (SWE-014)."""
 
 SE_MODEL_BIAS: Final[int]
 """Model settings slot for reference frame bias."""

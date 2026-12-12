@@ -13,12 +13,13 @@ End date    11 Jan 17000 CE Greg.           JD 7930192.5
 JPL is the Jet Propulsion Laboratory of NASA in Pasadena, CA, USA (see
 http://www.jpl.nasa.gov). Since many years this institute, which is in charge
 of the planetary missions of NASA, has been the source of the highest precision
-planetary ephemerides. Swiss Ephemeris 2.10.04 uses DE441 as its default JPL ephemeris.
-The file ``de441.eph`` used by Swiss Ephemeris covers the interval shown
-above.
+planetary ephemerides. The newest versions of the JPL ephemeris are DE440 and
+DE441. DE441 covers 13200 BCE to 17191 CE; the file ``de441.eph`` used by the
+Swiss Ephemeris contains the part given above (9 Dec 13002 BCE to 11 Jan
+17000 CE).
 
 There are several versions of the JPL Ephemeris. The version is indicated by
-the DE-number. A higher number indicates a more recent version. Swisseph should
+the DE-number. A higher number indicates a more recent version. SWISSEPH should
 be able to read any JPL file from DE200 upwards.
 
 Accuracy of JPL ephemerides DE403/404 (1996) and DE405/406 (1998)
@@ -136,14 +137,15 @@ Year    dL(TT)
 3000    -53.38"
 ======= =======
 
-The current compressed Swiss Ephemeris files are based on DE441 and take up
-about 125 MB compared with 2.8 GB for the full JPL file. Their maximum
-differences from DE441 are 0.3 to 1.2 milliarcseconds for the Sun and planets
-and 1.7 milliarcseconds for the Moon. Therefore for most applications it makes little sense to get the
-full JPL file. Precision comparison can be done at the Astrodienst web server.
-The Swiss Ephemeris test page http://www.astro.com/swisseph/swetest.htm allows
-to compute planetary positions for any date using the full JPL ephemerides
-DE200, DE406, DE421, DE431, DE441, or the compressed Swiss Ephemeris or the Moshier
-ephemeris.
+The Swiss Ephemeris is based on the JPL file DE441 and reproduces it with a
+largest deviation of 0.3 to 1.2 milliarcseconds for the Sun and the planets and
+1.7 milliarcseconds for the Moon (see
+:doc:`precision_of_the_compressed_ephemeris`), while requiring less than 5 % of
+its storage (125 MB instead of 2.8 GB). Therefore for most applications it
+makes little sense to get the full JPL file. Precision comparison can be done
+at the Astrodienst web server. The Swiss Ephemeris test page
+http://www.astro.com/swisseph/swetest.htm allows to compute planetary positions
+for any date using the full JPL ephemerides DE200, DE406, DE421, DE431, DE441,
+or the compressed Swiss Ephemeris or the Moshier ephemeris.
 
 ..

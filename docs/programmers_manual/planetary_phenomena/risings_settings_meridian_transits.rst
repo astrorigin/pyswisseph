@@ -2,6 +2,8 @@
 Risings, settings, meridian transits
 ====================================
 
+.. libswe-source: P055 SWE-019 SWE-022 SWE-023 SWE-024 SWE-025 SWE-026
+
 The function ``rise_trans()`` computes the times of rising, setting and
 meridian transits for all planets, asteroids, the moon, and the fixed stars.
 The function ``rise_trans_true_hor()`` does the same for a local horizon that
@@ -56,11 +58,34 @@ so that flags added by later versions keep working. The two functions list
 the accepted flags and the units for pressure and temperature in their
 parameter documentation.
 
-Both functions return ``(code, time, star_name, message)``. A code of
-``0`` indicates a successful search. A code of ``-2`` indicates that
-no rising or setting was found because the body is circumpolar; the time
-is then ``0.0``. A fatal calculation error raises
+For a rise or set, ``rise_trans()`` selects a search method according to
+the body, latitude and event options. Both methods use the ephemeris
+selected by ``flags``, but only the general method takes ``SEFLG_TRUEPOS``
+and ``SEFLG_NONUT`` into account. To request the general method at the
+standard horizon, call ``rise_trans_true_hor()`` with ``horizon=0.0``.
+For example, with ``SEFLG_SWIEPH | SEFLG_TRUEPOS``, the two methods
+differ by about 1.9 seconds for sunrise on 1 September 2025 at 10° E,
+50° N and sea level (SWE-026 in ``BUGS.txt``).
+
+Both functions return ``(code, time, star_name, message)``. Use ``time``
+as the event's Julian day in UT only when ``code`` is ``0``. A code of
+``-2`` means that libswe found no requested rise or set within about
+one day after the start time. In that case ``time`` is ``0.0``.
+A fatal calculation error raises
 :class:`swisseph.SwissEphemerisError`.
+
+.. note::
+
+    The Swiss Ephemeris programmer's manual (section 8.12) attributes
+    ``-2`` to circumpolarity. The code alone cannot establish the cause.
+    For example, the Sun can rise and set without reaching the requested
+    twilight depth. Polar night or a custom horizon outside the body's
+    daily path can also produce ``-2``. See SWE-025 in ``BUGS.txt``.
+
+    In libswe 2.10.04 the general method initially samples heights
+    every two hours from two hours before the start to 26 hours after
+    it. Only crossings strictly after the start qualify. These sampling
+    times are specific to the general method.
 
 Sunrise in astronomy and in Hindu astrology
 ===========================================

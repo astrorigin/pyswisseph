@@ -2,6 +2,8 @@
 Calendar date and Julian day
 ============================
 
+.. libswe-source: P065 SWE-002
+
 These functions are needed to convert calendar dates to the astronomical time
 scale which measures time in Julian days.
 

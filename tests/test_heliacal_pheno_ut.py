@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from typing import get_type_hints
 from unittest.mock import patch
 
@@ -68,6 +69,38 @@ class HeliacalPhenoTests(unittest.TestCase):
                 d.lunar_crescent_length, d.elongation, d.illuminated_percent,
             ), (*map(float, range(12)), *((capi.TJD_INVALID,) * 4),
                 *map(float, range(16, 28))))
+
+    def test_vr_estimates_pass_through_without_warning(self):
+        invalid = capi.TJD_INVALID
+        site = (121.34, 43.57, 100.)
+        jd = 2452275.5
+        # Synthetic native outputs protect the wrapper contract even if
+        # libswe changes the estimates or their availability (SWE-013).
+        for body, event, dates, duration in (
+            ("Venus", capi.SE_HELIACAL_SETTING, (invalid, invalid, 1e-6), invalid),
+            ("Venus", capi.SE_HELIACAL_RISING, (jd - 1e-6, jd, invalid), invalid),
+            ("Moon", capi.SE_EVENING_FIRST, (jd + 0.5, invalid, jd), -0.5),
+            ("Mars", capi.SE_EVENING_FIRST, (invalid,) * 3, 0.),
+            ("Venus", capi.SE_HELIACAL_SETTING, (jd, jd + 0.125, jd + 0.25), 0.25),
+        ):
+            with self.subTest(body=body, dates=dates):
+                slots = [0.] * 50
+                slots[12:15] = dates
+                slots[24] = duration
+                raw = (0, tuple(slots), (1013., 15., 40., 0.), (36., 1., 0., 0., 0., 0.),
+                       "native diagnostic")
+                with patch.object(capi, "swe_heliacal_pheno_ut", return_value=raw), \
+                        warnings.catch_warnings():
+                    warnings.simplefilter("error")
+                    result = swisseph.heliacal_pheno_ut(jd, site, body, event)
+                    old = legacy.heliacal_pheno_ut(
+                        jd, site, (0.,) * 4, (0.,) * 6, body, event, capi.SEFLG_SWIEPH)
+                self.assertEqual(result, (0, raw[1][:28], *raw[2:]))
+                self.assertEqual(old, raw[1])
+                d = result.details
+                self.assertEqual((d.vr_first_julian_day, d.vr_optimum_julian_day,
+                                  d.vr_last_julian_day, d.visibility_duration_days),
+                                 (*dates, duration))
 
     def test_keywords_and_capi_outputs(self):
         site = (8.55, 47.37, 400.0)
@@ -143,6 +176,21 @@ else:
                 if body == "Mars":
                     self.assertEqual(d[12:15], (capi.TJD_INVALID,) * 3)
                     self.assertEqual(d.visibility_duration_days, 0.)
+
+    def test_no_details_keeps_vr_estimates(self):
+        args = (2452330.5, (121.34, 43.57, 100.), "Venus", capi.SE_HELIACAL_SETTING)
+        flags = capi.SEFLG_MOSEPH
+        self.addCleanup(capi.swe_close)
+        capi.swe_close()
+        full = swisseph.heliacal_pheno_ut(*args, flags=flags)
+        self.assertEqual((full.return_code, full.message), (0, ""))
+        first, best, last = full.details[12:15]
+        self.assertLess(first, best)
+        self.assertLess(best, last)
+        self.assertEqual(full.details.visibility_duration_days, last - first)
+        capi.swe_close()
+        flagged = swisseph.heliacal_pheno_ut(*args, flags=flags | capi.SE_HELFLAG_NO_DETAILS)
+        self.assertEqual(flagged, full)
 
     def test_fixed_star_results(self):
         path = find_ephemeris_path("sefstars.txt")

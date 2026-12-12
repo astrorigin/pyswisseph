@@ -29,19 +29,24 @@ setters = {
     "legacy": lambda: legacy.set_topo(lon=8.55, lat=47.37, alt=400),
 }
 args = (2451545.0, capi.SE_MOON, capi.SEFLG_MOSEPH | capi.SEFLG_TOPOCTR)
+capi.swe_set_ephe_path(None)
 check(capi.swe_calc_ut(*args)[0] == -1)         # ERR: no observer
 check(setters[sys.argv[1]]() is None)
 actual = capi.swe_calc_ut(*args)
 check(actual[0] == args[2], actual)             # the flags passed
 capi.swe_set_topo(8.55, 47.37, 400)
 check(capi.swe_calc_ut(*args) == actual)
-# Each layer's close() clears the observer, as the manual states.
+# SWE-027: check both the immediate reset and the documented restart sequence.
 closers = {"capi": capi.swe_close, "pythonic": swisseph.close,
            "legacy": legacy.close}
 check(closers[sys.argv[1]]() is None)
 after_close = capi.swe_calc_ut(*args)
 check(after_close == (-1, (0.0,) * 6, "geographic position has not been set"),
       after_close)
+capi.swe_set_ephe_path(None)
+check(capi.swe_calc_ut(*args) == after_close, "observer after restart")
+check(setters[sys.argv[1]]() is None)
+check(capi.swe_calc_ut(*args) == actual, "restored observer")
 '''
         for layer in ("capi", "pythonic", "legacy"):
             with self.subTest(layer=layer):

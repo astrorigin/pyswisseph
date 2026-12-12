@@ -2,6 +2,8 @@
 Attributes of occultation for a given position and time
 =======================================================
 
+.. libswe-source: P051 SWE-016 SWE-017
+
 Similar to ``sol_eclipse_where(),`` this function can be used to find out the
 geographic position, where, for a given time, a central eclipse is central or
 where a non-central eclipse is maximal. With occultations, it tells us, at

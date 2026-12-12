@@ -2,18 +2,16 @@
 Asteroid 99942 Apophis
 ======================
 
-99942 Apophis is a near-Earth asteroid which sometime in the future impact
-Earth. The ephemeris of this object is particularly uncertain after 13 April
-2029 when it will have a very close encounter with the earth. Our ephemeris was
-created from data from JPL Horizons.
+99942 Apophis is a near-Earth asteroid which will pass the Earth very closely
+on 13 April 2029. Its ephemeris is made from JPL Horizons data. For the year
+2029 there is the additional file 99999942 with a step of 10 minutes (see
+above).
 
-Horizons's ephemeris of Apophis after 2029 varies considerable depending on the
-start date and step width one uses in the Horizons web interface. (If you don't
-believe it, please try it out!) However, as pointed out by Jon Giorgini in a
-Mail to Dieter Koch of 1 April 2020, this variation is smaller than the
-uncertainty of the orbit.
-
-We will have to update our ephemeris of Apophis after his close encounter with
-Earth in April 2029 in order to make it accurate at least until the year 2036.
+After the close approach of 2029 its orbit becomes uncertain. Horizons'
+ephemeris of Apophis after 2029 varies considerably depending on the start date
+and step width one uses. However, as pointed out by Jon Giorgini in a mail to
+Dieter Koch of 1 April 2020, this variation is smaller than the uncertainty of
+the orbit. We will update the ephemeris of Apophis after the close approach of
+2029.
 
 ..

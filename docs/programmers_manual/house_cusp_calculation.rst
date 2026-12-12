@@ -87,6 +87,25 @@ the sidereal mode can be set by calling the function ``set_sid_mode()``. If
 this is not done, the default sidereal mode, i.e. the Fagan/Bradley ayanamsha,
 will be used.
 
+.. libswe-source: P086 SWE-028
+
+.. note::
+
+    Prefer uppercase house codes except for Sunshine/alt. (``i``).
+    In libswe 2.10.04 the house calculation treats other lowercase
+    letters as deprecated, even when the caller receives no warning.
+    Preserve the case of ``I`` and ``i`` to select the two Sunshine variants.
+
+    Use ``N`` for equal houses starting at 0° Aries. The wrappers
+    pass the house code unchanged. In the traditional sidereal method
+    ``N`` and ``n`` agree. With ``SE_SIDBIT_ECL_T0`` or
+    ``SE_SIDBIT_SSY_PLANE``, libswe 2.10.04 shifts the cusps for ``n``
+    and gives them nonzero speeds even though the call succeeds.
+
+    For whole sign houses (``W``), these projections determine the sign
+    boundaries before shifting the cusps into the final frame. The returned
+    longitudes can therefore fall between sign boundaries (SWE-028).
+
 The function ``houses()``, ``houses_ex()``, and ``houses_ex2()`` are most
 comfortable, as long as houses are to be calculated for a given date and
 geographic position. Sometimes, however, one will need to compute houses from a
@@ -101,30 +120,34 @@ average of both ``eps``.
 "Sunshine" or Makransky houses require a special handling with the function
 ``houses_armc()`` or ``houses_armc_ex2()``. The house system requires as a
 parameter the declination of the Sun. The user has to calculate the declination
-of the Sun and save it in the variable ``ascmc[9]``. For house cusps of a
+of the Sun and pass it as ``sun_declination`` in degrees. For house cusps of a
 composite chart, one has to calculate the composite declination of the Sun
 (= average of the declinations of the natal Suns).
 
 The ARMC-based functions do not take a sidereal flag. To compute the cusps
-of a sidereal composite chart, apply the ayanamsha after the calculation:
+of a traditional sidereal composite chart with Placidus houses, apply
+the ayanamsha to the ecliptic longitudes after the calculation:
 
 .. code-block:: python
 
     # sidereal composite house computation
-    # with true epsilon, but without nutation in longitude
+    # Use true obliquity and apparent sidereal time at Greenwich.
     rflags, x1, message = swe.calc_ut(tjdut1, c.SE_ECL_NUT, 0)
     rflags, x2, message = swe.calc_ut(tjdut2, c.SE_ECL_NUT, 0)
     armc1 = swe.sidtime(tjdut1) * 15
     armc2 = swe.sidtime(tjdut2) * 15
-    armc_comp = composite(armc1, armc2 ) # user defined function
+    armc_comp = composite(armc1, armc2)  # user-defined function
     eps_comp = (x1[0] + x2[0]) / 2
     # ayanamsha for the middle of the two birth dates
-    # the difference will be microscopic
     tjd_comp = (tjdut1 + tjdut2) / 2
     rflags, aya, message = swe.get_ayanamsa_ex_ut(tjd_comp, flags)
-    status, cusps, ascmc = swe.houses_armc(armc_comp, geolat, eps_comp, hsys)
+    status, cusps, ascmc = swe.houses_armc(armc_comp, geolat, eps_comp, "P")
     cusps = tuple(swe.degnorm(cusp - aya) for cusp in cusps)
-    ascmc = tuple(swe.degnorm(point - aya) for point in ascmc)
+    # Leave ARMC, the reserved slot and the declination unchanged.
+    ascmc = tuple(
+        swe.degnorm(point - aya) if i < c.SE_NASCMC and i != c.SE_ARMC else point
+        for i, point in enumerate(ascmc)
+    )
 
 Or if you want to calculate sidereal progressions, do as follows:
 
@@ -132,7 +155,7 @@ Or if you want to calculate sidereal progressions, do as follows:
 - ``radix_armc + direction_arc = directed_armc``
 - Use ``houses_armc(directed_armc, ...)`` or ``houses_armc_ex2()`` for the
   house cusps
-- Subtract ayanamsha (``get_ayanamsa_ex_ut()``) from the values.
+- Subtract ayanamsha (``get_ayanamsa_ex_ut()``) from the ecliptic longitudes only.
 
 .. note::
 
@@ -146,17 +169,21 @@ Or if you want to calculate sidereal progressions, do as follows:
     - ``ascmc[5]`` = "co-ascendant" (Walter Koch)
     - ``ascmc[6]`` = "co-ascendant" (Michael Munkasey)
     - ``ascmc[7]`` = "polar ascendant" (M. Munkasey)
+    - ``ascmc[8]`` is reserved. It can be nonzero even with
+      ``SEFLG_RADIANS``. Do not interpret it as an angle.
+    - ``ascmc[9]`` holds the Sunshine solar declination in degrees.
 
-    The following constants can be used to find these values:
+    The following constants identify the eight points. ``SE_NASCMC``
+    gives their count.
 
-    - ``ASC`` = 0
-    - ``MC`` = 1
-    - ``ARMC`` = 2
-    - ``VERTEX`` = 3
-    - ``EQUASC`` = 4
-    - ``COASC1`` = 5
-    - ``COASC2`` = 6
-    - ``POLASC`` = 7
-    - ``NASCMC`` = 8
+    - ``SE_ASC`` = 0
+    - ``SE_MC`` = 1
+    - ``SE_ARMC`` = 2
+    - ``SE_VERTEX`` = 3
+    - ``SE_EQUASC`` = 4
+    - ``SE_COASC1`` = 5
+    - ``SE_COASC2`` = 6
+    - ``SE_POLASC`` = 7
+    - ``SE_NASCMC`` = 8
 
 ..

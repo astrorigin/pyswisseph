@@ -82,6 +82,10 @@ therefore add the following ayanamsha:
 :Ayanamsha: 0
 :t0: March 21st 522, 5:46:44 UT
 
+Ayanamshas can also be derived from star positions given in the
+Suryasiddhanta. E.g., it states that the star Revati/zeta Piscium is at polar
+ecliptic longitude 359°50'.
+
 Ayanamsha having Revati/zeta Piscium at polar longitude 359°50' in 499 CE
 =========================================================================
 

@@ -178,14 +178,14 @@ precession model) than the Swiss Ephemeris.
 The following ayanamshas have been corrected since version 2.09 by the
 following values:
 
-=================== =========== ===========
+=================== =========== ==========================
 Ayanamsha           Correction  Prec. model
-=================== =========== ===========
+=================== =========== ==========================
 0 Fagan-Bradley     0.41256"    Newcomb
 1 Lahiri            -0.13036"   IAU 1976
 3 Raman             0.82800"    Newcomb
 5 Krishnamurti      0.82800"    Newcomb
-43 Lahiri (1967)    0.82800"    Newcomb
-=================== =========== ===========
+43 Lahiri (1967)    0.82800"    Newcomb (new ayanamsha!)
+=================== =========== ==========================
 
 ..

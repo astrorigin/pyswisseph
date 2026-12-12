@@ -2,7 +2,11 @@
 Get fixed stars magnitude
 =========================
 
-The following functions calculate the magnitude of a fixed star.
+.. libswe-source: P038 SWE-021
+
+These functions return catalogue magnitudes. Even for a star with a
+built-in position such as Spica, ``fixstar2_mag()`` needs a usable
+catalogue. See :doc:`fixed_stars_positions` for catalogue diagnostics.
 
 .. autofunction:: swisseph.fixstar_mag
 

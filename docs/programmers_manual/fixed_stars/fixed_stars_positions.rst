@@ -2,12 +2,15 @@
 Get fixed stars positions
 =========================
 
-The fixed stars functions only work if the fixed stars data file
-``sefstars.txt`` is found in the ephemeris path. If the file ``sefstars.txt``
-is not found, the old file ``fixstars.cat`` is searched and used instead, if
-present. However, it is strongly recommended to *not* use the old file anymore.
-The data in the file are outdated, and the algorithms are also not as accurate
-as those used with the file ``sefstars.txt``.
+.. libswe-source: P037 SWE-004 SWE-007 SWE-021
+
+For catalogue searches, put ``sefstars.txt`` on the ephemeris path. If it
+is missing, libswe also looks for the obsolete ``fixstars.cat``. Prefer
+``sefstars.txt`` for current data.
+
+Libswe has built-in position records for a few stars, including Spica.
+A successful position calculation for Spica does not establish that the
+catalogue is available. For a catalogue check, try Aldebaran instead.
 
 Download ``sefstars.txt`` from the
 `upstream GitHub ephe directory <https://github.com/aloistr/swisseph/tree/master/ephe>`_.
@@ -128,9 +131,14 @@ name) is a practical feature if one wants to list all stars:
             break
         # do something with star positions ...
 
-The functions should survive damaged ``sefstars.txt`` files which contain
-illegal data and star names exceeding the accepted length. Such fields are cut
-to acceptable length.
+.. warning::
+
+    An error during enumeration can also indicate a catalogue problem.
+    With ``fixstar2()``, ``fixstar2_ut()`` and ``fixstar2_mag()``, libswe can
+    report an unknown star when the catalogue is missing, empty or malformed
+    (SWE-021). Check the path and the file contents before concluding that
+    a star is absent. After replacing the catalogue, call
+    :func:`swisseph.close` and reinitialize the ephemeris path before retrying.
 
 You may edit the star catalogue and move the stars you prefer to the top of the
 file. With older versions of the Swiss Ephemeris, this will increase the speed

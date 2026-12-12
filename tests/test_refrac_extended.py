@@ -61,15 +61,44 @@ class RefracExtendedTests(unittest.TestCase):
         result, details = capi.swe_refrac_extended(-10, 1000, 1010, 10, 0.0065, capi.SE_TRUE_TO_APP)
         self.assertEqual((result, details[:3]), (-10.0, (-10.0, -10.0, 0.0)))
 
-    def test_exact_dip_and_zero_pressure(self):
-        _, details = capi.swe_refrac_extended(10, 1000, 1010, 10, 0.0065, capi.SE_APP_TO_TRUE)
-        dip = details[3]
-        result, details = capi.swe_refrac_extended(dip, 1000, 1010, 10, 0.0065, capi.SE_APP_TO_TRUE)
-        named = swisseph.refrac_extended(dip, 1000, 1010, 10, 0.0065,
-                                        capi.SE_APP_TO_TRUE)
-        self.assertEqual((named.converted_altitude, named.details), (result, details[:4]))
-        extended = capi.swe_refrac_extended(10, 0, 0, 10, 0.0065, capi.SE_TRUE_TO_APP)[0]
-        self.assertNotEqual(extended, 10)
+    def test_native_scalar_and_details_around_dip(self):
+        for height, pressure, temperature in ((0, 1013, 15), (1000, 1013, 15),
+                                              (1000, 1010, 10)):
+            params = (height, pressure, temperature, 0.0065, capi.SE_APP_TO_TRUE)
+            _, control = capi.swe_refrac_extended(10, *params)
+            dip = control[3]
+            for apparent in (math.nextafter(dip, -math.inf), dip,
+                             math.nextafter(dip, math.inf)):
+                with self.subTest(params=params, apparent=apparent):
+                    args = (apparent, *params)
+                    scalar, raw = capi.swe_refrac_extended(*args)
+                    self.assertEqual(raw[3], dip)
+                    self.assertEqual(raw[4:], (0.0,) * 16)
+                    named = swisseph.refrac_extended(*args)
+                    self.assertEqual((named.converted_altitude, named.details),
+                                     (scalar, raw[:4]))
+                    self.assertEqual(legacy.refrac_extended(*args), (scalar, raw[:4]))
+                    if height == 0 and apparent == dip:
+                        # Published example rounded to six decimal degrees.
+                        self.assertAlmostEqual(scalar, -0.559739, delta=0.5e-6)
+
+    def test_zero_pressure_is_used_literally(self):
+        # At 10 degrees and 10 C the low-altitude formula in
+        # calc_astronomical_refr reduces to this pressure-scaled ratio.
+        arcmin = (34.46 + 42.3 + 0.4) / (1 + 5.05 + 8.45)
+        correction = arcmin * (0 - 80) / 930 / 60
+        args = (10, 0, 0, 10, 0.0065, capi.SE_APP_TO_TRUE)
+        scalar, raw = capi.swe_refrac_extended(*args)
+        # Allow rounding from regrouping the polynomial in double precision.
+        self.assertAlmostEqual(scalar, 10 - correction, delta=1e-14)
+        self.assertAlmostEqual(raw[2], correction, delta=1e-16)
+        self.assertEqual((raw[0], raw[1], raw[3]), (scalar, 10.0, 0.0))
+        self.assertEqual(swisseph.refrac_extended(*args), (scalar, raw[:4]))
+        self.assertEqual(legacy.refrac_extended(*args), (scalar, raw[:4]))
+        extended, details = capi.swe_refrac_extended(
+            10, 0, 0, 10, 0.0065, capi.SE_TRUE_TO_APP)
+        self.assertLess(extended, 10)
+        self.assertEqual(details[:2], (10.0, extended))
         self.assertEqual(capi.swe_refrac(10, 0, 10, capi.SE_TRUE_TO_APP), 10)
 
     def test_preserves_native_result_with_unavailable_dip(self):
